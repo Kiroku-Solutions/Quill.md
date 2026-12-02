@@ -244,11 +244,16 @@ export const en = {
 			preview: 'Preview'
 		},
 		closeAria: 'Close editor',
+		titleAria: 'Issue title',
+		status: 'Status',
+		assignee: 'Assignee',
 		sectionsAria: 'Sections',
 		noSectionsEdit: 'No sections to edit.',
 		noSectionsPreview: 'No sections to preview.',
 		deleteTooltip: 'Move to trash',
 		unsaved: 'Unsaved changes',
+		sharedUnsaved: 'Shared draft · Unsaved',
+		leaveSharedDraft: 'Leave shared draft',
 		remoteUnsavedEditsWarning:
 			'Another user has unsaved edits on this issue. Their changes will be included when either of you saves.',
 		footerClose: 'Close'

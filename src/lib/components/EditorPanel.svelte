@@ -29,17 +29,21 @@
 	import Tooltip from '$lib/ui/Tooltip.svelte';
 	import X from '@lucide/svelte/icons/x';
 	import Download from '@lucide/svelte/icons/download';
+	import MousePointer2 from '@lucide/svelte/icons/mouse-pointer-2';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import FormFields from './FormFields.svelte';
 	import MarkdownPreview from './MarkdownPreview.svelte';
 	import PresenceBar from './PresenceBar.svelte';
 	import PresenceCursors from './PresenceCursors.svelte';
 
-	const { editor, mode, templates, issues, ui } = getStores();
+	const { editor, mode, templates, issues, ui, config } = getStores();
 
 	type TabId = 'form' | 'write' | 'preview';
+	type SharedField = 'status' | 'assignee';
 
 	let activeTab = $state<TabId>('form');
 	let _userSection = $state<string | null>(null);
+	let focusedField = $state<SharedField | null>(null);
 
 	const active = $derived(editor.activeId !== null ? editor.draft : null);
 
@@ -53,6 +57,16 @@
 	);
 
 	const idBadge = $derived(active ? String(active.issue.id).padStart(4, '0') : '');
+	const status = $derived(
+		config.config?.statuses.find((s) => s.id === active?.issue.fields.status)
+	);
+	const assignee = $derived(
+		config.config?.users.find((u) => u.id === active?.issue.fields.assignee)
+	);
+	const peers = $derived(
+		editor.collabPresence?.peers.filter((peer) => peer.clientId !== editor.awareness?.clientID) ??
+			[]
+	);
 
 	const sections = $derived(active ? active.issue.sections : []);
 
@@ -64,6 +78,9 @@
 
 	const activeSection = $derived(
 		sections.find((s) => s.name === activeSectionName) ?? sections[0] ?? null
+	);
+	const sectionYText = $derived(
+		activeSection ? editor.getSectionYText(activeSection.name) : undefined
 	);
 
 	const sectionNav = $derived(sections.map((s) => ({ id: s.name, label: s.name })));
@@ -85,20 +102,15 @@
 	]);
 
 	const isReadOnly = $derived(mode.isReadOnly);
+	const isSharedDraft = $derived(Boolean(editor.awareness?.getLocalState()?.user));
 	const canSave = $derived(!isReadOnly && editor.isDirty && editor.errors.length === 0);
 	const canDiscard = $derived(editor.isDirty);
 
 	$effect(() => {
-		console.log(
-			'[DEBUG] canSave:',
-			canSave,
-			'isReadOnly:',
-			isReadOnly,
-			'isDirty:',
-			editor.isDirty,
-			'errors:',
-			JSON.stringify(editor.errors)
-		);
+		const awareness = editor.awareness;
+		if (!awareness?.getLocalState()?.user || !focusedField) return;
+		awareness.setLocalStateField('activeField', focusedField);
+		return () => awareness.setLocalStateField('activeField', null);
 	});
 
 	function setTab(id: string): void {
@@ -143,40 +155,149 @@
 	});
 </script>
 
+{#snippet fieldPresence(field: SharedField)}
+	{#each peers.filter((peer) => peer.activeField === field) as peer (peer.clientId)}
+		<span
+			class="field-peer inline-flex max-w-32 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold"
+			style:--peer-color={peer.color}
+			title={peer.name}
+		>
+			<MousePointer2 class="size-3 shrink-0" aria-hidden="true" />
+			<span class="truncate">{peer.name}</span>
+		</span>
+	{/each}
+{/snippet}
+
+{#snippet metadataSelect(
+	field: SharedField,
+	value: string,
+	name: string,
+	options: ReadonlyArray<{ id: string; name: string }>
+)}
+	<span
+		class="metadata-select relative inline-flex min-w-0 items-center gap-1.5 rounded-full font-semibold wrap-anywhere"
+	>
+		{#if field === 'status'}<span
+				class="size-1.5 shrink-0 rounded-full bg-current"
+				aria-hidden="true"
+			></span>{/if}
+		<span aria-hidden={!isReadOnly && options.length > 0 ? 'true' : undefined}>{name}</span>
+		{#if !isReadOnly && options.length > 0}
+			<ChevronDown class="size-3.5 shrink-0" aria-hidden="true" />
+			<select
+				id={'editor-meta-' + field}
+				class="absolute inset-0 size-full cursor-pointer opacity-0"
+				{value}
+				onfocus={() => (focusedField = field)}
+				onblur={() => (focusedField = null)}
+				onchange={(e) => editor.patchField(field, e.currentTarget.value || null)}
+			>
+				{#if field === 'assignee'}
+					<option value="">{t('formFields.assigneePlaceholder')}</option>
+				{/if}
+				{#if value && !options.some((option) => option.id === value)}
+					<option {value}>{name}</option>
+				{/if}
+				{#each options as option (option.id)}
+					<option value={option.id}>{option.name}</option>
+				{/each}
+			</select>
+		{/if}
+	</span>
+{/snippet}
+
 {#if active}
 	<aside
-		class="fixed inset-y-0 right-0 z-40 flex w-[40rem] max-w-full flex-col border-l border-border bg-background"
+		class="fixed inset-y-0 right-0 z-40 flex w-[44rem] max-w-full flex-col border-l border-border bg-background shadow-xl"
+		aria-labelledby="editor-issue-title"
 		data-testid="editor-panel"
 	>
-		<div
-			class="flex items-center gap-3 border-b border-border px-6 py-4"
+		<header
+			class="shrink-0 border-b border-border bg-surface px-4 pt-4 sm:px-7 sm:pt-5"
 			data-testid="editor-panel-header"
 		>
-			<span class="font-mono text-xs opacity-60">{idBadge}</span>
+			<div class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1">
+				<span class="mr-auto font-mono text-xs text-muted-foreground sm:text-sm">#{idBadge}</span>
+				{#if editor.collabPresence}
+					<PresenceBar presence={editor.collabPresence} />
+				{/if}
+				<div class="flex items-center gap-1">
+					<IconButton
+						label={t('common.export')}
+						onclick={exportCurrent}
+						data-testid="editor-panel-export"
+					>
+						<Download class="size-4" aria-hidden="true" />
+					</IconButton>
+					<IconButton
+						label={t(
+							isSharedDraft && editor.isDirty ? 'editor.leaveSharedDraft' : 'editor.closeAria'
+						)}
+						onclick={close}
+						data-testid="editor-panel-close"
+					>
+						<X class="size-4" aria-hidden="true" />
+					</IconButton>
+				</div>
+			</div>
 			{#if !templateHasTitleField}
+				<h2 id="editor-issue-title" class="sr-only">
+					{active.issue.fields.title || t('editor.titleAria')}
+				</h2>
 				<Input
 					value={active.issue.fields.title}
+					aria-label={t('editor.titleAria')}
 					oninput={(e) => editor.patchField('title', (e.currentTarget as HTMLInputElement).value)}
-					class="flex-1"
+					class="h-auto border-transparent bg-transparent px-0 py-1 font-display text-2xl leading-tight font-semibold tracking-tight sm:text-3xl"
 					disabled={isReadOnly}
 				/>
 			{:else}
-				<div class="flex-1 text-sm font-semibold">{active.issue.fields.title}</div>
+				<h2
+					id="editor-issue-title"
+					class="mt-1 font-display text-2xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-3xl"
+				>
+					{active.issue.fields.title || t('editor.titleAria')}
+				</h2>
 			{/if}
-			<IconButton
-				label={t('common.export', { default: 'Exportar' }) ?? 'Exportar'}
-				onclick={exportCurrent}
-				data-testid="editor-panel-export"
-			>
-				<Download class="h-4 w-4" aria-hidden="true" />
-			</IconButton>
-			<IconButton label={t('editor.closeAria')} onclick={close} data-testid="editor-panel-close">
-				<X class="h-4 w-4" aria-hidden="true" />
-			</IconButton>
-		</div>
+			<dl class="mt-3 mb-4 flex flex-wrap items-start gap-x-7 gap-y-2 text-sm">
+				<div class="flex min-w-0 items-baseline gap-2">
+					<dt class="text-muted-foreground">
+						<label for="editor-meta-status">{t('editor.status')}</label>
+					</dt>
+					<dd class="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="editor-status">
+						<span
+							class="status-pill min-w-0 rounded-full"
+							style:--status-color={status?.color ?? 'var(--primary)'}
+						>
+							{@render metadataSelect(
+								'status',
+								active.issue.fields.status,
+								status?.name ?? active.issue.fields.status,
+								config.config?.statuses ?? []
+							)}
+						</span>
+						{@render fieldPresence('status')}
+					</dd>
+				</div>
+				<div class="flex min-w-0 items-baseline gap-2">
+					<dt class="text-muted-foreground">
+						<label for="editor-meta-assignee">{t('editor.assignee')}</label>
+					</dt>
+					<dd class="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="editor-assignee">
+						{@render metadataSelect(
+							'assignee',
+							active.issue.fields.assignee ?? '',
+							assignee?.name ?? active.issue.fields.assignee ?? t('formFields.assigneePlaceholder'),
+							config.config?.users ?? []
+						)}
+						{@render fieldPresence('assignee')}
+					</dd>
+				</div>
+			</dl>
+			<Tabs tabs={tabList} value={activeTab} onchange={setTab} />
+		</header>
 
 		{#if editor.collabPresence && editor.collabPresence.peerCount > 0}
-			<PresenceBar presence={editor.collabPresence} />
 			<PresenceCursors />
 		{/if}
 
@@ -207,15 +328,15 @@
 			</div>
 		{/if}
 
-		<div class="px-2 pt-2">
-			<Tabs tabs={tabList} value={activeTab} onchange={setTab} />
-		</div>
-
-		<div class="flex-1 overflow-y-auto px-4 py-3">
+		<div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-7 sm:py-5">
 			{#if activeTab === 'form'}
 				<FormFields />
 			{:else}
-				{#if sectionNav.length > 0}
+				{#if sectionNav.length === 1}
+					<h3 class="mb-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+						{sectionNav[0]?.label}
+					</h3>
+				{:else if sectionNav.length > 1}
 					<div
 						class="mb-4 flex flex-wrap gap-1 border-b border-border pb-2"
 						role="tablist"
@@ -241,13 +362,14 @@
 
 				{#if activeTab === 'write'}
 					{#if activeSection}
-						{#key editor.activeId + '-' + activeSection.name + '-' + (editor.getSectionYText(activeSection.name) !== undefined)}
+						{#key editor.activeId + '-' + activeSection.name + '-' + (sectionYText !== undefined)}
 							<CodeMirrorEditor
+								label={activeSection.name}
 								value={activeSection.markdown}
-								ytext={editor.getSectionYText(activeSection.name)}
+								ytext={sectionYText}
 								awareness={editor.awareness ?? undefined}
 								onchange={(newValue) => editor.patchSection(activeSection.name, newValue)}
-								class="h-full min-h-[400px]"
+								class="min-h-56 rounded-xl border border-border bg-surface p-3 shadow-soft focus-within:border-primary/60 sm:min-h-72 sm:p-4"
 								readonly={isReadOnly}
 							/>
 						{/key}
@@ -265,7 +387,7 @@
 		</div>
 
 		<footer
-			class="flex items-center gap-3 border-t border-border bg-surface px-6 py-4"
+			class="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-surface px-4 py-3 sm:gap-3 sm:px-7"
 			data-testid="editor-panel-footer"
 		>
 			<Tooltip text={t('editor.deleteTooltip') ?? 'Delete this issue'} position="top">
@@ -295,15 +417,17 @@
 			>
 				{t('common.save')}
 			</Button>
-			<Button
-				variant="ghost"
-				size="sm"
-				disabled={!canDiscard}
-				onclick={discard}
-				data-testid="editor-panel-discard"
-			>
-				{t('common.discard')}
-			</Button>
+			{#if !isSharedDraft}
+				<Button
+					variant="ghost"
+					size="sm"
+					disabled={!canDiscard}
+					onclick={discard}
+					data-testid="editor-panel-discard"
+				>
+					{t('common.discard')}
+				</Button>
+			{/if}
 
 			{#if editor.errors.length > 0}
 				<Tooltip
@@ -316,12 +440,41 @@
 					</span>
 				</Tooltip>
 			{:else if editor.isDirty}
-				<span class="ml-auto text-xs opacity-60">{t('editor.unsaved')}</span>
+				<span class="ml-auto text-xs text-muted-foreground">
+					{t(isSharedDraft ? 'editor.sharedUnsaved' : 'editor.unsaved')}
+				</span>
 			{/if}
 
-			<Button variant="ghost" size="sm" onclick={close} data-testid="editor-panel-footer-close">
-				{t('editor.footerClose')}
-			</Button>
+			<span class="hidden sm:contents">
+				<Button variant="ghost" size="sm" onclick={close} data-testid="editor-panel-footer-close">
+					{t(isSharedDraft && editor.isDirty ? 'editor.leaveSharedDraft' : 'editor.footerClose')}
+				</Button>
+			</span>
 		</footer>
 	</aside>
 {/if}
+
+<style>
+	.status-pill {
+		background: color-mix(in srgb, var(--status-color) 22%, var(--surface));
+		color: color-mix(in srgb, var(--status-color) 27%, var(--foreground));
+	}
+
+	.metadata-select {
+		padding: 0.25rem 0.625rem;
+	}
+
+	.metadata-select:has(select):hover {
+		background: color-mix(in srgb, currentColor 8%, transparent);
+	}
+
+	.metadata-select:has(select:focus-visible) {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+
+	.field-peer {
+		background: color-mix(in srgb, var(--peer-color, var(--primary)) 55%, black);
+		color: white;
+	}
+</style>

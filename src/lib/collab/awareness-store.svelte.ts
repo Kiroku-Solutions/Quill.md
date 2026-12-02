@@ -5,6 +5,7 @@ export interface CollabPeer {
 	name: string;
 	color: string;
 	cursor?: unknown;
+	activeField?: 'status' | 'assignee';
 }
 
 export interface CollabPresenceStore {
@@ -43,7 +44,11 @@ export function createCollabPresenceStore(awareness: Awareness): CollabPresenceS
 					clientId,
 					name: state.user.name,
 					color: state.user.color,
-					cursor: state.cursor
+					cursor: state.cursor,
+					activeField:
+						state.activeField === 'status' || state.activeField === 'assignee'
+							? state.activeField
+							: undefined
 				});
 			}
 		}

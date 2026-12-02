@@ -177,6 +177,12 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 
 	let providerCleanup: ((isDirty?: boolean) => void) | null = null;
 
+	function syncDraft(doc: Y.Doc): void {
+		if (!draft || !isYDocSeeded(doc)) return;
+		const { fields, customFields, sections } = serializeYDoc(doc, draft.issue);
+		draft = { ...draft, issue: { ...draft.issue, fields, customFields, sections } };
+	}
+
 	async function open(id: string): Promise<void> {
 		const source = issues.byId.get(id);
 		if (!source) {
@@ -196,12 +202,15 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 		if (collabPresence) collabPresence.destroy();
 		if (ydoc) ydoc.destroy();
 		if (awareness) awareness.destroy();
+		isDirty = false;
 
 		// Create an EMPTY Y.Doc — content will come from either the server
 		// (if another client already seeded it) or from the local issue.
-		ydoc = new Y.Doc();
-		ydoc.on('update', () => {
-			if (isSeeding) return;
+		const doc = new Y.Doc();
+		ydoc = doc;
+		doc.on('update', () => {
+			if (isSeeding || ydoc !== doc) return;
+			syncDraft(doc);
 			isDirty = true;
 			revision++;
 		});
@@ -226,10 +235,8 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 			const repoContext = session ? `${session.url}/${session.editBranch}` : 'local';
 			const roomSeed = `quill/${repoContext}/${id}/${repoPath}`;
 			try {
-				const { provider, cleanup } = await createRoom(ydoc, roomSeed, collabConfig);
-				// Guard: if close() or another open() ran while we awaited,
-				// the activeId will have changed — discard the provider.
-				if (activeId !== id) {
+				const { provider, cleanup } = await createRoom(doc, roomSeed, collabConfig);
+				if (ydoc !== doc) {
 					cleanup();
 					return;
 				}
@@ -243,41 +250,35 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 
 				provider.on('status', ({ status }: { status: string }) => {
 					connectionState = status as 'connecting' | 'connected' | 'disconnected';
-					revision++;
 				});
 
 				providerCleanup = cleanup;
 			} catch {
 				// Connection failed — continue in single-player mode.
-				// Guard against stale open.
-				if (activeId !== id) return;
+				if (ydoc !== doc) return;
 			}
 		}
 
-		// Guard: if close() ran during the await, ydoc is null.
-		if (!ydoc) return;
+		if (ydoc !== doc || !draft) return;
 
 		// After sync: if the server had no prior content for this room,
 		// seed the Y.Doc with the local issue data. Otherwise the server's
 		// content is already in the doc.
-		console.log('[editor] After createRoom. isYDocSeeded=', isYDocSeeded(ydoc), {
-			sectionsSize: ydoc.getMap('sections').size,
-			metaId: ydoc.getMap('meta').get('id')
-		});
-
-		isSeeding = true;
-		if (!isYDocSeeded(ydoc)) {
-			console.log('[editor] Seeding Y.Doc');
-			createIssueYDoc(draft.issue, ydoc);
+		if (!isYDocSeeded(doc)) {
+			isSeeding = true;
+			createIssueYDoc(draft.issue, doc);
+			isSeeding = false;
 		} else {
-			console.log('[editor] Y.Doc already seeded, serializing...');
-			const ydocCanonical = canonicalForm(serializeYDoc(ydoc));
-			const diskCanonical = canonicalForm(draft.issue);
-			if (ydocCanonical !== diskCanonical) {
-				remoteUnsavedEdits = true;
-			}
+			const diskIssue = source.issue;
+			syncDraft(doc);
+			const sharedIssue = draft.issue;
+			const comparable = {
+				...sharedIssue,
+				fields: { ...sharedIssue.fields, updatedDate: diskIssue.fields.updatedDate }
+			};
+			remoteUnsavedEdits = canonicalForm(comparable) !== canonicalForm(diskIssue);
+			isDirty = remoteUnsavedEdits;
 		}
-		isSeeding = false;
 
 		revision++;
 	}
@@ -331,19 +332,18 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 	}
 
 	function patchSection(name: string, markdown: string): void {
-		console.trace(`patchSection called with ${name} = ${markdown}`);
 		if (!draft) return;
 
 		if (ydoc) {
 			const sectionsMap = ydoc.getMap('sections');
-			let ytext = sectionsMap.get(name) as Y.Text | undefined;
-			if (!ytext) {
-				ytext = new Y.Text(markdown);
-				sectionsMap.set(name, ytext);
-			} else {
-				ytext.delete(0, ytext.length);
-				ytext.insert(0, markdown);
-			}
+			ydoc.transact(() => {
+				const ytext = sectionsMap.get(name) as Y.Text | undefined;
+				if (!ytext) sectionsMap.set(name, new Y.Text(markdown));
+				else {
+					ytext.delete(0, ytext.length);
+					ytext.insert(0, markdown);
+				}
+			});
 		}
 
 		const sections: IssueSection[] = draft.issue.sections;
@@ -358,8 +358,11 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 	}
 
 	async function save(): Promise<void> {
-		if (activeId === null) return;
-		if (draft === null) return;
+		const id = activeId;
+		const doc = ydoc;
+		const savedRevision = revision;
+		if (id === null || draft === null) return;
+		const sourcePath = draft.sourcePath;
 		// We commit by overwriting the in-memory issue in the issues
 		// store with our draft, then letting `issues.save()` handle
 		// validate → serialize → write → reparse. Issues store's
@@ -367,10 +370,8 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 		// for `discard()` and flips the dirty flag.
 
 		try {
-			const issueToSave = ydoc ? serializeYDoc(ydoc, draft.issue) : draft.issue;
-			console.log('[editor] Saving patch:', JSON.stringify(cloneIssueFields(issueToSave)));
-			issues.update(activeId, cloneIssueFields(issueToSave));
-			await issues.save(activeId);
+			issues.update(id, cloneIssueFields(draft.issue));
+			await issues.save(id);
 			// Remote Edit Mode (FR-16): bypass the commit queue's debounce
 			// so this per-save click produces one commit on the edit branch
 			// with a per-file message. The queue's `flushNow` never throws
@@ -380,22 +381,25 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 			// is already re-parsed and the overlay reflects the pending
 			// write, so the user sees a consistent view either way.
 			if (commitQueue && commitQueue.active && commitQueue.depth > 0) {
-				const refreshed = issues.byId.get(activeId);
-				const path = refreshed?.sourcePath ?? `issue ${String(activeId).padStart(4, '0')}`;
+				const refreshed = issues.byId.get(id);
+				const path = refreshed?.sourcePath ?? `issue ${String(id).padStart(4, '0')}`;
 				await commitQueue.flushNow(`chore(quill.md): update ${path}`);
 			}
 		} catch (e) {
 			console.error('[editor] Save failed:', e);
+			return;
 		}
-		// After a successful save, the issues store has re-parsed the
-		// file (with a fresh integrity hash). Re-clone into the draft
-		// so the editor's view is consistent with disk.
-		const refreshed = issues.byId.get(activeId);
-		isDirty = false; // Ensure IndexedDB is cleared when we reopen
-		if (refreshed) {
-			await open(activeId);
+		if (ydoc !== doc || revision !== savedRevision) return;
+		const refreshed = issues.byId.get(id);
+		if (!refreshed) return close();
+		isDirty = false;
+		remoteUnsavedEdits = false;
+		// The room key includes the repository path. Follow file moves so
+		// a later opener using the saved path joins the same room.
+		if (providerCleanup && refreshed.sourcePath !== sourcePath) {
+			await open(id);
 		} else {
-			close();
+			draft = cloneLoaded(refreshed);
 		}
 	}
 
@@ -422,19 +426,15 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 			return draft;
 		},
 		get ydoc() {
-			void revision;
 			return ydoc;
 		},
 		get awareness() {
-			void revision;
 			return awareness;
 		},
 		get collabPresence() {
-			void revision;
 			return collabPresence;
 		},
 		get connectionState() {
-			void revision;
 			return connectionState;
 		},
 		get remoteUnsavedEdits() {

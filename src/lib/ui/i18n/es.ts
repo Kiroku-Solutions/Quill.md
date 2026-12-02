@@ -251,11 +251,16 @@ export const es: Translations = {
 			preview: 'Vista previa'
 		},
 		closeAria: 'Cerrar editor',
+		titleAria: 'Título del elemento',
+		status: 'Estado',
+		assignee: 'Asignado a',
 		sectionsAria: 'Secciones',
 		noSectionsEdit: 'No hay secciones para editar.',
 		noSectionsPreview: 'No hay secciones para previsualizar.',
 		deleteTooltip: 'Mover a la papelera',
 		unsaved: 'Cambios sin guardar',
+		sharedUnsaved: 'Borrador compartido · Sin guardar',
+		leaveSharedDraft: 'Salir del borrador compartido',
 		remoteUnsavedEditsWarning:
 			'Otro usuario tiene cambios sin guardar en este elemento. Sus cambios se incluirán cuando cualquiera de los dos guarde.',
 		footerClose: 'Cerrar'

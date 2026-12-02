@@ -10,6 +10,7 @@
 
 	type Props = {
 		value: string;
+		label?: string;
 		onchange?: (value: string) => void;
 		readonly?: boolean;
 		class?: string;
@@ -17,7 +18,15 @@
 		awareness?: Awareness;
 	};
 
-	let { value, onchange, readonly = false, class: cls = '', ytext, awareness }: Props = $props();
+	let {
+		value,
+		label,
+		onchange,
+		readonly = false,
+		class: cls = '',
+		ytext,
+		awareness
+	}: Props = $props();
 
 	let container: HTMLDivElement;
 	let view: EditorView;
@@ -44,6 +53,7 @@
 			markdown(),
 			editableCompartment.of(EditorView.editable.of(!readonly)),
 			quillTheme,
+			EditorView.contentAttributes.of(label ? { 'aria-label': label } : {}),
 			EditorView.lineWrapping,
 			collabCompartment.of(ytext && awareness ? yCollab(ytext, awareness) : []),
 			fallbackListenerCompartment.of(!ytext || !awareness ? getFallbackListener() : [])
