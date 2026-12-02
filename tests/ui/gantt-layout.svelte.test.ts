@@ -48,8 +48,8 @@ describe('Gantt timeline', () => {
 		await page.viewport(width, 800);
 		render(GanttView);
 		const ticks = [
-			...document.querySelectorAll<SVGTextElement>('svg[aria-roledescription] text')
-		].filter((el) => /\d/.test(el.textContent ?? '') && !el.closest('[role="button"]'));
+			...document.querySelectorAll<SVGTextElement>('[data-testid="gantt-ruler"] text')
+		];
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
 		expect(ticks.length).toBeGreaterThan(1);
 		for (let i = 1; i < ticks.length; i++) {
@@ -88,5 +88,24 @@ describe('Gantt timeline', () => {
 		);
 		document.querySelector('details')!.open = true;
 		await expect.element(page.getByRole('button', { name: 'Needs an end date' })).toBeVisible();
+	});
+
+	it('zooms only the time scale, navigates later dates and fits the schedule again', async () => {
+		await page.viewport(390, 800);
+		render(GanttView);
+		const region = page.getByRole('region', { name: 'Timeline navigation' }).element();
+		const chart = region.querySelector<SVGSVGElement>('svg[aria-roledescription]')!;
+		await expect.poll(() => chart.width.baseVal.value).toBe(region.clientWidth);
+		const originalWidth = chart.width.baseVal.value;
+		const originalHeight = chart.height.baseVal.value;
+		await page.getByRole('button', { name: 'Zoom in' }).click();
+		await expect.poll(() => chart.width.baseVal.value).toBeGreaterThan(originalWidth);
+		expect(chart.height.baseVal.value).toBe(originalHeight);
+		const zoomPosition = region.scrollLeft;
+		await page.getByRole('button', { name: 'Later dates' }).click();
+		await expect.poll(() => region.scrollLeft).toBeGreaterThan(zoomPosition);
+		await page.getByRole('button', { name: 'Fit schedule' }).click();
+		await expect.poll(() => chart.width.baseVal.value).toBe(originalWidth);
+		expect(region.scrollLeft).toBe(0);
 	});
 });

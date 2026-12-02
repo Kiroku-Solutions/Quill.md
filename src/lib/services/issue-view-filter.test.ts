@@ -35,4 +35,6 @@ it('matches legacy status names and assignees against the workspace filters', ()
 	expect(matchesIssueViewFilter(item, { status: 'review', assignee: 'jane' }, statuses)).toBe(true);
 	expect(matchesIssueViewFilter(item, { status: 'review', assignee: 'leo' }, statuses)).toBe(false);
 	expect(matchesIssueViewFilter(item, { statusCategory: 'closed' }, statuses)).toBe(false);
+	expect(matchesIssueViewFilter(item, { q: '#42' }, statuses)).toBe(true);
+	expect(matchesIssueViewFilter(item, { q: '#' }, statuses)).toBe(false);
 });

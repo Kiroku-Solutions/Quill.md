@@ -35,8 +35,10 @@ export function matchesIssueViewFilter(
 		return false;
 
 	const query = filter.q?.toLowerCase();
+	const idQuery = query?.replace(/^#/, '').replace(/…$/, '') ?? '';
 	return (
 		!query ||
+		(idQuery !== '' && issue.id.toLowerCase().includes(idQuery)) ||
 		fields.title.toLowerCase().includes(query) ||
 		issue.sections.some((section) => section.markdown.toLowerCase().includes(query))
 	);

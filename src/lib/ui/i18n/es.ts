@@ -3,6 +3,8 @@ import type { Translations } from './en';
 
 export const es: Translations = {
 	common: {
+		increaseZoom: 'Acercar',
+		decreaseZoom: 'Alejar',
 		remoteBranchMissing: (params: Params) =>
 			`La rama «${params.branch}» no existe. Elige una rama existente o abre el repositorio en modo edición.`,
 		save: 'Guardar',
@@ -352,7 +354,14 @@ export const es: Translations = {
 	},
 
 	kanban: {
-		cardAria: (params: Params) => `Elemento ${params.id}: ${params.title} en columna ${params.col}`,
+		cardAria: (params: Params) =>
+			`Elemento ${params.id}: ${params.title} en columna ${params.col}. Asignado a: ${params.owner}`,
+		columnNavigation: 'Columnas del tablero',
+		columnCount: (params: Params) => `${params.n} ${params.n === 1 ? 'columna' : 'columnas'}`,
+		previousColumns: 'Columnas anteriores',
+		nextColumns: 'Columnas siguientes',
+		density: 'Densidad del tablero',
+		densityOptions: { compact: 'Compacta', standard: 'Normal', roomy: 'Amplia' },
 		pickedUp: (params: Params) =>
 			`Elemento ${params.id} recogido. Usa las flechas para mover, Espacio o Enter para soltar, Escape para cancelar.`,
 		dropped: (params: Params) => `Elemento ${params.id} soltado en columna ${params.col}`,
@@ -364,6 +373,12 @@ export const es: Translations = {
 	},
 
 	gantt: {
+		navigation: 'Navegación de fechas',
+		previous: 'Fechas anteriores',
+		next: 'Fechas siguientes',
+		zoom: 'Zoom de la línea de tiempo',
+		fit: 'Ajustar al rango',
+		today: 'Hoy',
 		emptyTitle: 'Aún no hay elementos programados',
 		emptyBody: 'Añade fechas de inicio y fin a los elementos en el Editor para verlos en el Gantt.',
 		ariaLabel: 'Línea de tiempo Gantt',
@@ -373,7 +388,6 @@ export const es: Translations = {
 			`Estado ${params.status}, tipo ${params.type}, grupo ${params.group}. ` +
 			`Inicia ${params.start ?? 'desconocido'}, ` +
 			(params.end ? `termina ${params.end}.` : `duración ${params.duration ?? '?'} días.`),
-		truncation: '…',
 		fallbackSummary: 'Tabla de planificación',
 		fallbackEmpty: 'No hay elementos que coincidan con el filtro actual.',
 		fallbackNotScheduled: 'No programado',

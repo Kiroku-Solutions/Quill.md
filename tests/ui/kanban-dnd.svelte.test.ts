@@ -604,6 +604,40 @@ describe('configured status names', () => {
 	});
 });
 
+describe('Kanban layout and navigation', () => {
+	it('keeps a UUID card within its lane and describes the actual assignment', async () => {
+		const id = '78096126-aded-4762-a4f1-3adc6f4763a1';
+		const issue = makeIssue(id, 'open', 'Sprint 10');
+		issue.fields.assignee = 'ana';
+		activeStub = buildStub([issue, makeIssue('2', 'in_progress', 'Unowned task')], 'local');
+		render(KanbanDndHarness);
+		const card = page.getByRole('button', { name: new RegExp(id + '.*Assignee: ana') });
+		await expect.element(card.getByText('#78096126…')).toBeVisible();
+		const lane = page.getByRole('group', { name: 'Open', exact: true }).element();
+		expect(card.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+			lane.getBoundingClientRect().right
+		);
+		await expect
+			.element(page.getByRole('button', { name: /Unowned task.*Unassigned/ }))
+			.toBeVisible();
+	});
+
+	it('scrolls to columns beyond the viewport and changes density', async () => {
+		await page.viewport(390, 800);
+		activeStub = buildStub([makeIssue('1', 'open', 'First task')], 'local');
+		render(KanbanDndHarness);
+		const board = page.getByRole('region', { name: 'Board columns' }).element();
+		await page.getByRole('button', { name: 'Next columns' }).click();
+		await expect.poll(() => board.scrollLeft).toBeGreaterThan(0);
+		const originalWidth = board.scrollWidth;
+		await page.getByRole('button', { name: 'Zoom in' }).click();
+		await expect.poll(() => board.scrollWidth).toBeGreaterThan(originalWidth);
+		await expect.element(page.getByText('Spacious', { exact: true })).toBeVisible();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+		await page.viewport(1440, 900);
+	});
+});
+
 describe('Kanban status controls', () => {
 	beforeEach(() => {
 		updateCalls.length = 0;

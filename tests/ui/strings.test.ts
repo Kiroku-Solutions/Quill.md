@@ -89,8 +89,8 @@ describe('t helper + STRINGS map', () => {
 		});
 
 		it('substitutes multiple named placeholders', () => {
-			expect(t('kanban.cardAria', { id: 42, title: 'Fix login', col: 'open' })).toBe(
-				'Item 42: Fix login in column open'
+			expect(t('kanban.cardAria', { id: 42, title: 'Fix login', col: 'open', owner: 'Jane' })).toBe(
+				'Item 42: Fix login in column open. Assignee: Jane'
 			);
 			expect(t('gantt.barAria', { id: 7, title: 'Spec the API' })).toBe('Item 7: Spec the API');
 			expect(t('list.countPill', { filtered: 3, total: 10 })).toBe('3 of 10 items');

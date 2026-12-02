@@ -3,11 +3,17 @@
 	Date positions use UTC. The viewport and range set the scale and the spacing of axis labels.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Minus from '@lucide/svelte/icons/minus';
+	import Plus from '@lucide/svelte/icons/plus';
 	import { getStores, brandIssueId, type IssueId } from '$lib/state';
-	import { EmptyState } from '$lib/ui';
+	import { EmptyState, IconButton } from '$lib/ui';
 	import { t } from '$lib/ui/strings';
 	import { i18n } from '$lib/ui/i18n/store.svelte';
 	import { fallbackColor } from '$lib/ui/colors';
+	import { compactIssueId } from '$lib/ui/issue-id';
 	import { findIssueStatus, matchesIssueViewFilter } from '$lib/services/issue-view-filter';
 	import type { LoadedIssue, Issue } from '$lib/types';
 
@@ -16,10 +22,18 @@
 	const LEFT = 2;
 	const BAR_H = 36;
 	const ROW_GAP = 8;
-	const MIN_WIDTH = 640;
+	const zoomLevels = [1, 1.5, 2, 3, 4, 6, 8] as const;
+	const now = new Date();
+	const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY;
 	let viewport = $state(0);
+	let scrollLeft = $state(0);
+	let zoomIndex = $state(0);
+	let scrollRegion: HTMLDivElement | undefined = $state();
 	const chartId = $props.id();
-	const svgWidth = $derived(Math.max(MIN_WIDTH, viewport));
+	const zoom = $derived(zoomLevels[zoomIndex]);
+	const zoomLabel = $derived(new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(zoom));
+	const svgWidth = $derived(Math.ceil(Math.max(320, viewport) * zoom));
+	const maxScroll = $derived(Math.max(0, svgWidth - viewport));
 	const statuses = $derived(config.config?.statuses);
 
 	const data = $derived.by(() => {
@@ -78,8 +92,44 @@
 	const undated = $derived(data.undated);
 	const span = $derived(data.last - data.first);
 	const rightInset = $derived(span > 300 ? 100 : 74);
+	const plotWidth = $derived(svgWidth - LEFT - rightInset);
+	const todayInRange = $derived(today >= data.first && today <= data.last);
+	const dateFormatter = $derived(
+		new Intl.DateTimeFormat(i18n.locale, {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric',
+			timeZone: 'UTC'
+		})
+	);
+	const visibleRange = $derived.by(() => {
+		if (!Number.isFinite(span)) return '';
+		const first = Math.max(data.first, Math.floor(dayAt(scrollLeft)));
+		const last = Math.max(first, Math.min(data.last, Math.ceil(dayAt(scrollLeft + viewport))));
+		return dateFormatter.formatRange(first * DAY, last * DAY);
+	});
 	function xFor(day: number) {
-		return LEFT + ((day - data.first) / span) * (svgWidth - LEFT - rightInset);
+		return LEFT + ((day - data.first) / span) * plotWidth;
+	}
+	function dayAt(x: number): number {
+		return data.first + ((x - LEFT) / plotWidth) * span;
+	}
+	async function changeZoom(index: number, fit = false): Promise<void> {
+		const region = scrollRegion;
+		if (!region) return;
+		const center = Math.min(
+			data.last,
+			Math.max(data.first, dayAt(region.scrollLeft + viewport / 2))
+		);
+		zoomIndex = Math.min(zoomLevels.length - 1, Math.max(0, index));
+		await tick();
+		region.scrollLeft = fit ? 0 : xFor(center) - viewport / 2;
+	}
+	function pageTimeline(direction: -1 | 1): void {
+		scrollRegion?.scrollBy({ left: direction * viewport * 0.85 });
+	}
+	function goToToday(): void {
+		if (todayInRange && scrollRegion) scrollRegion.scrollLeft = xFor(today) - viewport / 2;
 	}
 	const layout = $derived.by(() => {
 		let y = 38;
@@ -102,7 +152,7 @@
 				const labelWidth = short ? (leftLabel ? roomLeft : roomRight) : w - 20;
 				const labelX = short ? (leftLabel ? LEFT : x + w + 8) : x + 10;
 				const id = brandIssueId(issue.id);
-				const compactId = issue.id.length > 10 ? issue.id.slice(0, 6) + t('gantt.truncation') : id;
+				const compactId = compactIssueId(issue.id);
 				const status = findIssueStatus(statuses, f.status);
 				bars.push({
 					id,
@@ -155,7 +205,7 @@
 
 	const axisTicks = $derived.by(() => {
 		if (!bars.length) return [];
-		const tickIntervals = Math.max(2, Math.floor((svgWidth - LEFT - rightInset) / 245));
+		const tickIntervals = Math.max(2, Math.floor(plotWidth / 245));
 		const minimum = span / tickIntervals;
 		const step =
 			[1, 2, 3, 5, 7, 14, 30, 60, 90, 180, 365].find((s) => s >= minimum) ??
@@ -183,7 +233,83 @@
 			body={t('gantt.emptyBody')}
 		/>
 	{:else}
-		<div class="chart-scroll" bind:clientWidth={viewport}>
+		<div class="timeline-controls">
+			<div class="control-group" role="group" aria-label={t('gantt.navigation')}>
+				<IconButton
+					label={t('gantt.previous')}
+					title={t('gantt.previous')}
+					aria-controls={chartId}
+					disabled={scrollLeft <= 1}
+					onclick={() => pageTimeline(-1)}
+				>
+					<ChevronLeft class="size-4" aria-hidden="true" />
+				</IconButton>
+				<span class="date-range">{visibleRange}</span>
+				<IconButton
+					label={t('gantt.next')}
+					title={t('gantt.next')}
+					aria-controls={chartId}
+					disabled={scrollLeft >= maxScroll - 1}
+					onclick={() => pageTimeline(1)}
+				>
+					<ChevronRight class="size-4" aria-hidden="true" />
+				</IconButton>
+			</div>
+			<div class="control-group" role="group" aria-label={t('gantt.zoom')}>
+				<IconButton
+					label={t('common.decreaseZoom')}
+					title={t('common.decreaseZoom')}
+					aria-controls={chartId}
+					disabled={zoomIndex === 0}
+					onclick={() => changeZoom(zoomIndex - 1)}
+				>
+					<Minus class="size-4" aria-hidden="true" />
+				</IconButton>
+				<span class="zoom-level" aria-live="polite">{zoomLabel}</span>
+				<IconButton
+					label={t('common.increaseZoom')}
+					title={t('common.increaseZoom')}
+					aria-controls={chartId}
+					disabled={zoomIndex === zoomLevels.length - 1}
+					onclick={() => changeZoom(zoomIndex + 1)}
+				>
+					<Plus class="size-4" aria-hidden="true" />
+				</IconButton>
+			</div>
+			<button
+				type="button"
+				class="timeline-action"
+				aria-controls={chartId}
+				disabled={zoomIndex === 0 && scrollLeft <= 1}
+				onclick={() => changeZoom(0, true)}
+			>
+				{t('gantt.fit')}
+			</button>
+			{#if todayInRange}
+				<button type="button" class="timeline-action" aria-controls={chartId} onclick={goToToday}>
+					{t('gantt.today')}
+				</button>
+			{/if}
+		</div>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users can scroll the timeline.) -->
+		<div
+			id={chartId}
+			class="chart-scroll"
+			role="region"
+			aria-label={t('gantt.navigation')}
+			tabindex={maxScroll > 1 ? 0 : undefined}
+			bind:this={scrollRegion}
+			bind:clientWidth={viewport}
+			onscroll={(event) => (scrollLeft = event.currentTarget.scrollLeft)}
+		>
+			<svg class="ruler" aria-hidden="true" width={svgWidth} height="34" data-testid="gantt-ruler">
+				{#each axisTicks as tick (tick.x)}
+					<text x={tick.x} y="22" class="tick">{tick.label}</text>
+				{/each}
+				{#if todayInRange}
+					<circle class="today-marker" cx={xFor(today)} cy="31" r="3" />
+				{/if}
+			</svg>
 			<svg
 				aria-roledescription={t('gantt.roleDescription')}
 				aria-label={t('gantt.ariaLabel')}
@@ -205,8 +331,13 @@
 				</defs>
 				{#each axisTicks as tick (tick.x)}
 					<line class="grid-line" x1={tick.x} x2={tick.x} y1="34" y2={svgHeight - 4} />
-					<text x={tick.x} y="22" class="tick">{tick.label}</text>
 				{/each}
+				{#if todayInRange}
+					<g class="today">
+						<title>{t('gantt.today')}</title>
+						<line x1={xFor(today)} x2={xFor(today)} y1="34" y2={svgHeight - 4} />
+					</g>
+				{/if}
 				<g
 					class="pointer-events-none"
 					fill="none"
@@ -338,15 +469,73 @@
 </div>
 
 <style>
+	.timeline-controls {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.control-group,
+	.timeline-action {
+		display: inline-flex;
+		align-items: center;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--surface);
+		color: var(--muted-foreground);
+		font-size: 0.8125rem;
+	}
+	.date-range,
+	.zoom-level {
+		padding-inline: 0.25rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.zoom-level {
+		min-width: 3rem;
+		text-align: center;
+	}
+	.timeline-action {
+		padding-inline: 0.75rem;
+		cursor: pointer;
+	}
+	.timeline-action:enabled:hover {
+		background: var(--muted);
+		color: var(--foreground);
+	}
+	.timeline-action:disabled {
+		cursor: default;
+		opacity: 0.6;
+	}
+	.timeline-action:focus-visible,
+	.chart-scroll:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+	@media (pointer: coarse), (width < 40rem) {
+		.control-group :global(button),
+		.timeline-action {
+			min-height: 2.75rem;
+			min-width: 2.75rem;
+		}
+	}
 	.chart-scroll {
 		width: 100%;
 		min-width: 0;
-		overflow-x: auto;
-		overscroll-behavior-x: contain;
+		max-height: max(19rem, min(70dvh, 50rem));
+		overflow: auto;
+		scroll-padding-block-start: 34px;
+		overscroll-behavior-inline: contain;
 	}
 	.chart-scroll > svg {
 		display: block;
 		max-width: none;
+	}
+	.ruler {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		margin-bottom: -34px;
+		background: var(--background);
+		pointer-events: none;
 	}
 	.tick,
 	.number {
@@ -360,6 +549,13 @@
 	.grid-line {
 		stroke: var(--border);
 		stroke-width: 1;
+	}
+	.today line {
+		stroke: var(--accent);
+		stroke-dasharray: 4 4;
+	}
+	.today-marker {
+		fill: var(--accent);
 	}
 	.group-heading {
 		font-size: 12px;

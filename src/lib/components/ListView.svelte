@@ -23,6 +23,8 @@
 	import { t } from '$lib/ui/strings';
 	import Download from '@lucide/svelte/icons/download';
 	import { findIssueStatus, matchesIssueViewFilter } from '$lib/services/issue-view-filter';
+	import AssigneeAvatar from '$lib/ui/AssigneeAvatar.svelte';
+	import { compactIssueId } from '$lib/ui/issue-id';
 
 	const { issues, filter, editor, config, ui } = getStores();
 
@@ -346,8 +348,8 @@
 									paginatedRows.findIndex((r) => r.issue.id === li.issue.id)
 								)}
 						>
-							<td class="px-4 py-3 font-mono text-xs text-muted-foreground"
-								>{li.issue.id.toString().padStart(4, '0')}</td
+							<td class="px-4 py-3 font-mono text-xs text-muted-foreground" title={li.issue.id}
+								>{compactIssueId(li.issue.id).padStart(4, '0')}</td
 							>
 							<td
 								class="min-w-44 px-4 py-2.5 font-medium [overflow-wrap:anywhere] whitespace-normal lg:min-w-56"
@@ -376,16 +378,16 @@
 									>
 								</span>
 							</td>
-							<td class="px-4 py-2.5">
-								{#if userName}
-									<span class="inline-flex items-center gap-2">
-										<span
-											class="grid size-6 place-items-center rounded-full bg-secondary/30 text-xs font-semibold"
-											aria-hidden="true">{Array.from(userName)[0]?.toLocaleUpperCase()}</span
-										>
+							<td
+								class="px-4 py-2.5"
+								aria-label={userName ? undefined : t('formFields.assigneePlaceholder')}
+							>
+								<span class="inline-flex items-center gap-2">
+									<AssigneeAvatar name={userName} identity={userId} />
+									{#if userName}
 										<span class="max-w-36 truncate" title={userName}>{userName}</span>
-									</span>
-								{:else}—{/if}
+									{/if}
+								</span>
 							</td>
 							<td class="px-4 py-3">
 								{#each li.issue.fields.labels as l (l)}

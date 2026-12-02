@@ -2,6 +2,8 @@ import type { Params } from './types';
 
 export const en = {
 	common: {
+		increaseZoom: 'Zoom in',
+		decreaseZoom: 'Zoom out',
 		remoteBranchMissing: (params: Params) =>
 			`Branch “${params.branch}” does not exist. Choose an existing branch or open the repository in edit mode.`,
 		save: 'Save',
@@ -343,7 +345,14 @@ export const en = {
 	},
 
 	kanban: {
-		cardAria: (params: Params) => `Item ${params.id}: ${params.title} in column ${params.col}`,
+		cardAria: (params: Params) =>
+			`Item ${params.id}: ${params.title} in column ${params.col}. Assignee: ${params.owner}`,
+		columnNavigation: 'Board columns',
+		columnCount: (params: Params) => `${params.n} ${params.n === 1 ? 'column' : 'columns'}`,
+		previousColumns: 'Previous columns',
+		nextColumns: 'Next columns',
+		density: 'Board density',
+		densityOptions: { compact: 'Compact', standard: 'Standard', roomy: 'Spacious' },
 		pickedUp: (params: Params) =>
 			`Picked up item ${params.id}. Use arrow keys to move, Space or Enter to drop, Escape to cancel.`,
 		dropped: (params: Params) => `Dropped item ${params.id} in column ${params.col}`,
@@ -355,6 +364,12 @@ export const en = {
 	},
 
 	gantt: {
+		navigation: 'Timeline navigation',
+		previous: 'Earlier dates',
+		next: 'Later dates',
+		zoom: 'Timeline zoom',
+		fit: 'Fit schedule',
+		today: 'Today',
 		emptyTitle: 'No items are scheduled yet',
 		emptyBody: 'Add start and end dates to items in the Editor to see them on the Gantt.',
 		ariaLabel: 'Gantt timeline',
@@ -364,7 +379,6 @@ export const en = {
 			`Status ${params.status}, type ${params.type}, group ${params.group}. ` +
 			`Starts ${params.start ?? 'unknown'}, ` +
 			(params.end ? `ends ${params.end}.` : `duration ${params.duration ?? '?'} days.`),
-		truncation: '…',
 		fallbackSummary: 'Schedule table',
 		fallbackEmpty: 'No items match the current filter.',
 		fallbackNotScheduled: 'Not scheduled',

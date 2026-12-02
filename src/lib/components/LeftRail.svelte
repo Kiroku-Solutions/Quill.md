@@ -20,18 +20,11 @@
 	import { IconButton } from '$lib/ui';
 	import { t } from '$lib/ui/strings';
 	import FilterBar from './FilterBar.svelte';
-	import { getStores } from '$lib/state';
+	import { getStores, type View } from '$lib/state';
 
 	const stores = getStores();
 	let { modal = false }: { modal?: boolean } = $props();
 	let rail: HTMLElement | undefined = $state();
-
-	const viewTabs = $derived([
-		{ id: 'list', label: t('leftrail.view.list') },
-		{ id: 'kanban', label: t('leftrail.view.kanban') },
-		{ id: 'gantt', label: t('leftrail.view.gantt') },
-		{ id: 'graph', label: t('leftrail.view.graph') }
-	] as const);
 
 	const warningCount = $derived(stores.issues.integrityWarnings.length);
 	const firstWarningId = $derived(
@@ -73,11 +66,9 @@
 		}
 	}
 
-	function onViewChange(id: string): void {
-		if (id === 'list' || id === 'kanban' || id === 'gantt' || id === 'graph') {
-			closeMobileNav();
-			stores.view.setView(id);
-		}
+	function onViewChange(id: View): void {
+		closeMobileNav();
+		stores.view.setView(id);
 	}
 
 	function reviewFirstWarning(): void {
@@ -135,32 +126,25 @@
 		</IconButton>
 	</div>
 
-	<div class="flex flex-col gap-1">
-		{#each viewTabs as tab (tab.id)}
-			<button
-				type="button"
-				aria-current={stores.view.view === tab.id ? 'page' : undefined}
-				class="flex cursor-pointer items-center justify-start gap-2 rounded-md px-3 py-2 transition-colors duration-[var(--motion-fast)] ease-out focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none {showInlineFilters
-					? 'min-h-11 text-base font-medium md:min-h-9'
-					: 'text-sm font-semibold'} {stores.view.view === tab.id
-					? showInlineFilters
-						? 'bg-muted text-foreground'
-						: 'bg-primary text-primary-foreground'
-					: showInlineFilters
-						? 'hover:bg-muted'
-						: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
-				onclick={() => {
-					onViewChange(tab.id);
-				}}
-			>
-				<span>{tab.label}</span>
-			</button>
-		{/each}
-	</div>
+	{#snippet viewButtons(views: readonly View[])}
+		<div class="flex flex-col gap-1">
+			{#each views as view (view)}
+				<button
+					type="button"
+					class="rail-entry"
+					class:active={stores.view.view === view}
+					aria-current={stores.view.view === view ? 'page' : undefined}
+					onclick={() => onViewChange(view)}
+				>
+					{t(`leftrail.view.${view}`)}
+				</button>
+			{/each}
+		</div>
+	{/snippet}
+
+	{@render viewButtons(['list', 'kanban', 'gantt', 'graph'])}
 	{#if !showInlineFilters && stores.templates.templates.length > 0}
-		<h2 class="mt-4 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
-			{t('leftrail.trackersHeading')}
-		</h2>
+		<h2 class="rail-heading">{t('leftrail.trackersHeading')}</h2>
 		{@render trackerButtons()}
 	{/if}
 
@@ -171,9 +155,8 @@
 				<button
 					type="button"
 					aria-pressed={active}
-					class="flex cursor-pointer items-center justify-start gap-2 rounded-md px-3 py-2 text-sm font-semibold transition-colors duration-[var(--motion-fast)] ease-out focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none {active
-						? 'bg-primary text-primary-foreground'
-						: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+					class="rail-entry"
+					class:active
 					onclick={() => {
 						stores.view.setView('list');
 						stores.filter.clear();
@@ -189,96 +172,15 @@
 		</div>
 	{/snippet}
 
-	<h2
-		class={showInlineFilters
-			? 'sr-only'
-			: 'mt-4 text-[11px] font-bold tracking-widest text-muted-foreground uppercase'}
-	>
-		{t('leftrail.planningHeading')}
-	</h2>
-	<div class="flex flex-col gap-1">
-		<button
-			type="button"
-			class="flex cursor-pointer items-center justify-start gap-2 rounded-md px-3 py-2 text-sm font-semibold transition-colors duration-[var(--motion-fast)] ease-out focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none {stores
-				.view.view === 'backlog'
-				? 'bg-primary text-primary-foreground'
-				: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
-			onclick={() => {
-				stores.view.setView('backlog');
-				closeMobileNav();
-			}}
-		>
-			<span>{t('leftrail.view.backlog')}</span>
-		</button>
-		<button
-			type="button"
-			class="flex cursor-pointer items-center justify-start gap-2 rounded-md px-3 py-2 text-sm font-semibold transition-colors duration-[var(--motion-fast)] ease-out focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none {stores
-				.view.view === 'sprint'
-				? 'bg-primary text-primary-foreground'
-				: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
-			onclick={() => {
-				stores.view.setView('sprint');
-				closeMobileNav();
-			}}
-		>
-			<span>{t('leftrail.view.sprint')}</span>
-		</button>
-	</div>
+	<h2 class={showInlineFilters ? 'sr-only' : 'rail-heading'}>{t('leftrail.planningHeading')}</h2>
+	{@render viewButtons(['backlog', 'sprint'])}
 
-	<h2
-		class={showInlineFilters
-			? 'sr-only'
-			: 'mt-4 text-[11px] font-bold tracking-widest text-muted-foreground uppercase'}
-	>
-		{t('leftrail.docsHeading', { default: 'Documentation' })}
-	</h2>
-	<div class="flex flex-col gap-1">
-		<button
-			type="button"
-			class="flex cursor-pointer items-center justify-start gap-2 rounded-md px-3 py-2 text-sm font-semibold transition-colors duration-[var(--motion-fast)] ease-out focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none {stores
-				.view.view === 'wiki'
-				? 'bg-primary text-primary-foreground'
-				: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
-			onclick={() => {
-				stores.view.setView('wiki');
-				closeMobileNav();
-			}}
-		>
-			<span>{t('leftrail.view.wiki', { default: 'Wiki' })}</span>
-		</button>
-		<button
-			type="button"
-			class="flex cursor-pointer items-center justify-start gap-2 rounded-md px-3 py-2 text-sm font-semibold transition-colors duration-[var(--motion-fast)] ease-out focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none {stores
-				.view.view === 'adr'
-				? 'bg-primary text-primary-foreground'
-				: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
-			onclick={() => {
-				stores.view.setView('adr');
-				closeMobileNav();
-			}}
-		>
-			<span>{t('leftrail.view.adr', { default: 'ADRs' })}</span>
-		</button>
-		<button
-			type="button"
-			class="flex cursor-pointer items-center justify-start gap-2 rounded-md px-3 py-2 text-sm font-semibold transition-colors duration-[var(--motion-fast)] ease-out focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none {stores
-				.view.view === 'todo'
-				? 'bg-primary text-primary-foreground'
-				: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
-			onclick={() => {
-				stores.view.setView('todo');
-				closeMobileNav();
-			}}
-		>
-			<span>{t('leftrail.view.todo', { default: 'To-Do List' })}</span>
-		</button>
-	</div>
+	<h2 class={showInlineFilters ? 'sr-only' : 'rail-heading'}>{t('leftrail.docsHeading')}</h2>
+	{@render viewButtons(['wiki', 'adr', 'todo'])}
 
 	{#if showInlineFilters && stores.templates.templates.length > 0}
 		<details class="mt-4 border-t border-border pt-2">
-			<summary
-				class="cursor-pointer rounded-md px-3 py-2 text-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary"
-			>
+			<summary class="rail-entry category-toggle">
 				{t('leftrail.trackersHeading')}
 			</summary>
 			{@render trackerButtons()}
@@ -306,3 +208,49 @@
 		<FilterBar />
 	{/if}
 </aside>
+
+<style>
+	.rail-entry {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		padding: 0.375rem 0.75rem;
+		border-radius: var(--radius-sm);
+		color: var(--foreground);
+		font-size: 1rem;
+		font-weight: 500;
+		line-height: 1.375;
+		text-align: start;
+		cursor: pointer;
+		transition: background-color var(--motion-fast) var(--ease-out);
+	}
+	.rail-entry:hover {
+		background: color-mix(in srgb, var(--muted) 55%, var(--surface));
+	}
+	.rail-entry.active {
+		background: var(--muted);
+	}
+	.rail-entry:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: -2px;
+	}
+	.rail-entry.category-toggle {
+		display: list-item;
+		align-content: center;
+	}
+	.rail-heading {
+		margin-top: 1rem;
+		padding-inline: 0.75rem;
+		color: var(--muted-foreground);
+		font-size: 0.6875rem;
+		font-weight: 700;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+	}
+	@media (width >= 48rem) {
+		.rail-entry {
+			min-height: 2.375rem;
+		}
+	}
+</style>
