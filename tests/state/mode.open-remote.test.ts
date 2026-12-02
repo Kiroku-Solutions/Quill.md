@@ -159,6 +159,29 @@ describe('createModeStore — openRemote PAT hygiene (NFR-2, end-to-end)', () =>
 		expect(store.commitQueue.active).toBe(true);
 	});
 
+	it('keeps token-backed read-only sessions read-only after reload and refresh', async () => {
+		const credentials = {
+			url: 'https://github.com/example/repo' as remote.RepoUrl,
+			branch: 'quill-md' as remote.Branch,
+			readOnly: true
+		};
+		await store.openRemote(credentials, KNOWN_PAT);
+		const reloaded = createModeStore(
+			{ adapter: undefined as never },
+			{ handles: makeFakeHandleStore() }
+		);
+		await reloaded.bootstrap();
+		expect(reloaded.isReadOnly).toBe(true);
+		expect(reloaded.commitQueue.active).toBe(false);
+		await reloaded.refreshRemote(KNOWN_PAT);
+		expect(reloaded.remoteAdapter?.writeTextFile).toBeUndefined();
+		expect(
+			fetchSubtreeSpy.mock.calls.every(
+				([options]: [remote.FetchOptions]) => options.readOnly === true
+			)
+		).toBe(true);
+	});
+
 	it('signOut clears hasRemoteCredentials and unbinds the adapter', async () => {
 		await store.openRemote(
 			{

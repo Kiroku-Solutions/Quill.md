@@ -25,6 +25,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import LeftRail from './LeftRail.svelte';
 	import TopBar, { type ShellMode } from './TopBar.svelte';
 	import IntegrityWarningBanner from './IntegrityWarningBanner.svelte';
@@ -40,18 +41,30 @@
 
 	const stores = getStores();
 	const showLeftRail = $derived(mode === 'local' || mode === 'remote');
+	const isNarrow = new MediaQuery('(width < 48rem)');
+	const mobileWorkspaceOpen = $derived(
+		showLeftRail &&
+			isNarrow.current &&
+			stores.ui.mobileNavOpen &&
+			['list', 'kanban', 'gantt'].includes(stores.view.view)
+	);
 	const hasIntegrityWarnings = $derived(stores.issues.integrityWarnings.length > 0);
 </script>
 
 <div
 	class="flex min-h-screen flex-col bg-background font-sans text-foreground selection:bg-primary/20 selection:text-foreground"
 >
-	<TopBar {mode} />
+	<TopBar {mode} inert={mobileWorkspaceOpen} />
 
 	{#if showLeftRail}
 		<div class="flex flex-1">
-			<LeftRail />
-			<main id="main-canvas" data-testid="main-canvas" class="relative flex-1 overflow-y-auto">
+			<LeftRail modal={mobileWorkspaceOpen} />
+			<main
+				id="main-canvas"
+				data-testid="main-canvas"
+				inert={mobileWorkspaceOpen}
+				class="relative flex-1 overflow-y-auto"
+			>
 				{#if hasIntegrityWarnings}
 					<IntegrityWarningBanner />
 				{/if}

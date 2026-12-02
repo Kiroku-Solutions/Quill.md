@@ -14,6 +14,7 @@
 	    a hamburger menu on the TopBar to restore it.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
 	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
 	import { IconButton } from '$lib/ui';
@@ -22,6 +23,8 @@
 	import { getStores } from '$lib/state';
 
 	const stores = getStores();
+	let { modal = false }: { modal?: boolean } = $props();
+	let rail: HTMLElement | undefined = $state();
 
 	const viewTabs = $derived([
 		{ id: 'list', label: t('leftrail.view.list') },
@@ -36,14 +39,44 @@
 	);
 
 	const mobileOpen = $derived(stores.ui.mobileNavOpen);
+	const showInlineFilters = $derived(['list', 'kanban', 'gantt'].includes(stores.view.view));
 	function closeMobileNav() {
+		const restoreFocus = modal;
 		stores.ui.closeMobileNav();
+		if (restoreFocus) {
+			void tick().then(() => document.getElementById('workspace-menu-toggle')?.focus());
+		}
+	}
+
+	$effect(() => {
+		if (modal) rail?.querySelector<HTMLElement>('[data-workspace-close]')?.focus();
+	});
+
+	function onRailKeydown(event: KeyboardEvent): void {
+		if (!modal || !rail) return;
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			closeMobileNav();
+		}
+		if (event.key !== 'Tab') return;
+		const buttons = Array.from(
+			rail.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+		).filter((button) => button.getClientRects().length > 0);
+		const first = buttons[0];
+		const last = buttons.at(-1);
+		if (event.shiftKey && document.activeElement === first) {
+			event.preventDefault();
+			last?.focus();
+		} else if (!event.shiftKey && document.activeElement === last) {
+			event.preventDefault();
+			first?.focus();
+		}
 	}
 
 	function onViewChange(id: string): void {
 		if (id === 'list' || id === 'kanban' || id === 'gantt' || id === 'graph') {
-			stores.view.setView(id as 'list' | 'kanban' | 'gantt' | 'graph' | 'backlog' | 'sprint');
 			closeMobileNav();
+			stores.view.setView(id);
 		}
 	}
 
@@ -55,6 +88,8 @@
 	}
 </script>
 
+<svelte:window onkeydown={onRailKeydown} />
+
 {#if mobileOpen}
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -65,19 +100,25 @@
 {/if}
 
 <aside
+	bind:this={rail}
+	id={stores.view.view === 'graph' ? undefined : 'workspace-sidebar'}
 	data-testid="leftrail"
+	role={modal ? 'dialog' : undefined}
+	aria-modal={modal || undefined}
 	aria-label={t('leftrail.ariaLabel')}
-	class="fixed top-0 bottom-0 left-0 z-50 flex h-screen w-[var(--leftrail-width)] shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain border-r border-border bg-surface p-4 transition-transform duration-[var(--motion-base)] ease-out md:sticky md:top-[var(--topbar-height)] md:z-20 md:h-[calc(100vh-var(--topbar-height))] {mobileOpen
+	class="fixed top-0 bottom-0 left-0 z-50 flex h-screen w-[var(--leftrail-width)] shrink-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border-r border-border bg-surface p-4 transition-transform duration-[var(--motion-base)] ease-out md:sticky md:top-[var(--topbar-height)] md:z-20 md:h-[calc(100vh-var(--topbar-height))] {showInlineFilters
+		? 'gap-3 md:w-52 md:p-3'
+		: 'gap-4'} {mobileOpen
 		? 'translate-x-0 shadow-2xl'
 		: '-translate-x-full md:shadow-none'} {stores.ui.sidebarCollapsed
 		? 'md:hidden'
-		: 'md:translate-x-0'}"
+		: 'md:translate-x-0'} {showInlineFilters && !mobileOpen ? 'invisible md:visible' : ''}"
 >
 	<div class="flex items-center gap-2 md:hidden">
 		<h2 class="flex-1 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
 			{t('leftrail.viewsHeading')}
 		</h2>
-		<IconButton label={t('common.close')} onclick={closeMobileNav}>
+		<IconButton label={t('common.close')} data-workspace-close onclick={closeMobileNav}>
 			<PanelLeftClose class="h-4 w-4" aria-hidden="true" />
 		</IconButton>
 	</div>
@@ -98,9 +139,12 @@
 		{#each viewTabs as tab (tab.id)}
 			<button
 				type="button"
+				aria-current={stores.view.view === tab.id ? 'page' : undefined}
 				class="flex cursor-pointer items-center justify-start gap-2 rounded-md px-3 py-2 text-sm font-semibold transition-colors duration-[var(--motion-fast)] ease-out focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none {stores
 					.view.view === tab.id
-					? 'bg-primary text-primary-foreground'
+					? showInlineFilters
+						? 'bg-muted text-foreground'
+						: 'bg-primary text-primary-foreground'
 					: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
 				onclick={() => {
 					onViewChange(tab.id);
@@ -228,8 +272,10 @@
 		</button>
 	{/if}
 
-	<h2 class="mt-4 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
-		{t('leftrail.filtersHeading')}
-	</h2>
-	<FilterBar />
+	{#if !showInlineFilters}
+		<h2 class="mt-4 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
+			{t('leftrail.filtersHeading')}
+		</h2>
+		<FilterBar />
+	{/if}
 </aside>

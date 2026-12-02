@@ -1,37 +1,6 @@
-<!--
-	KanbanView.svelte — columns from `config.statuses`, cards as
-	buttons, with full drag-and-drop + keyboard parity (sub-phase
-	6E, ERS FR-6, NFR-4, Remote Edit Mode cut-over).
-
-	Drag-and-drop: uses the native HTML5 Drag & Drop API. Zero
-	external dependencies. During drag, only two lightweight
-	`$state` scalars update (`draggedId` and `dropTargetColId`);
-	no arrays are rebuilt, no objects are spread, no per-column
-	re-renders fire. The single mutation happens on `drop`:
-	`issuesStore.update(id, { status })` + `issuesStore.save(id)`.
-
-	Keyboard parity: each card is a focusable `<button>`. `←` / `→`
-	move the focused card to the previous / next column; `↑` / `↓`
-	move within a column. WAI-ARIA pickup/drop pattern with Space /
-	Enter, F2 / `o` to open the editor.
-
-	Remote Edit Mode (FR-5): Kanban drags write through the same
-	adapter as the editor. In Local Mode, the adapter is
-	`LocalFsAdapter` (synchronous, immediate). In Remote Mode, the
-	adapter is `RemoteWritableAdapter` and `writeTextFile` enqueues
-	the change against the commit queue — multiple drags within the
-	2-second debounce window coalesce into one `commitBatch` per FR-16.
-	A failed flush surfaces as a `RemoteConflictError` on the toolbar
-	(preserving the queue for retry after Pull-to-refresh).
-
-	Performance: with 500 issues across 5 columns, drag operations
-	touch exactly 2 scalar `$state` values. No array copies, no Map
-	rebuilds, no CSS layout thrashing. Meets NFR-1: "The Kanban view
-	MUST handle 500 issues across 5 columns without frame drops
-	during drag."
--->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick } from 'svelte';
+	import { findIssueStatus, matchesIssueViewFilter } from '$lib/services/issue-view-filter';
 	import { getStores } from '$lib/state';
 	import { t } from '$lib/ui/strings';
 	import type { LoadedIssue } from '$lib/types';
@@ -40,8 +9,23 @@
 
 	const isReadOnly = $derived(mode.isReadOnly);
 
-	let rows = $state<readonly LoadedIssue[]>([]);
-	let columns = $state<ReadonlyArray<{ id: string; color?: string; category?: string }>>([]);
+	const columns = $derived(config.config?.statuses ?? []);
+	const rows = $derived(
+		Array.from(issues.byId.values()).filter((li) =>
+			matchesIssueViewFilter(li, filter.filter, columns)
+		)
+	);
+	const ownerNames = $derived(new Map(config.config?.users.map((user) => [user.id, user.name])));
+	function initials(name: string): string {
+		return name
+			.trim()
+			.split(/[\s._-]+/u)
+			.filter(Boolean)
+			.slice(0, 2)
+			.map((word) => Array.from(word)[0])
+			.join('')
+			.toUpperCase();
+	}
 
 	// WAI-ARIA DnD keyboard state. When non-null, the focused card
 	// is "lifted" and the next Space/Enter commits the move.
@@ -53,8 +37,6 @@
 	// Updates during drag are O(1) and touch minimal reactive surface.
 	let draggedId = $state<string | null>(null);
 	let dropTargetId = $state<string | null>(null);
-	let justDroppedId = $state<string | null>(null);
-	let dragPos = $state<{ x: number; y: number } | null>(null);
 
 	// ── Derived data ───────────────────────────────────────────────
 	const groupBy = $derived(filter.filter.groupBy ?? 'none');
@@ -71,7 +53,10 @@
 					issue.fields.relations.some((r) => r.id === s.issue.id) ||
 					s.issue.fields.relations.some((r) => r.id === issue.id)
 			}));
-			return [...definedGroups, { id: 'unassigned', title: 'Sin Asignar', match: () => true }];
+			return [
+				...definedGroups,
+				{ id: 'unassigned', title: t('formFields.assigneePlaceholder'), match: () => true }
+			];
 		}
 		if (groupBy === 'epic') {
 			const epicIssues = Array.from(issues.byId.values()).filter(
@@ -84,9 +69,12 @@
 					issue.fields.relations.some((r) => r.id === e.issue.id) ||
 					e.issue.fields.relations.some((r) => r.id === issue.id)
 			}));
-			return [...definedGroups, { id: 'unassigned', title: 'Sin Asignar', match: () => true }];
+			return [
+				...definedGroups,
+				{ id: 'unassigned', title: t('formFields.assigneePlaceholder'), match: () => true }
+			];
 		}
-		return [{ id: 'all', title: 'Todos los Problemas', match: () => true }];
+		return [{ id: 'all', title: '', match: () => true }];
 	});
 
 	const groupedCards = $derived.by(() => {
@@ -104,9 +92,8 @@
 					: groups[0];
 
 			if (group) {
-				const bucket = result[group.id][li.issue.fields.status];
-				if (bucket) bucket.push(li);
-				else result[group.id][li.issue.fields.status] = [li];
+				const status = findIssueStatus(columns, li.issue.fields.status);
+				if (status) result[group.id][status.id].push(li);
 			}
 		}
 		return result;
@@ -138,51 +125,13 @@
 		return epic ? epic.issue.fields.title : null;
 	}
 
-	$effect(() => {
-		// Read dependencies outside untrack so the effect re-runs when they change.
-		const cfg = (
-			config as unknown as {
-				config: {
-					statuses?: ReadonlyArray<{ id: string; color?: string; category?: string }>;
-				} | null;
-			}
-		).config;
-		// Read `byId` instead of `issues` directly. The store's `byId`
-		// explicitly reads the `dirtyRev` counter, so this effect will
-		// correctly re-run when an issue is mutated in-place via `update()`.
-		const all = Array.from(issues.byId.values());
-		const f = filter.filter;
-
-		untrack(() => {
-			columns = cfg?.statuses ?? [];
-			rows = all.filter((li) => {
-				if (f.q) {
-					const needle = f.q.toLowerCase();
-					if (
-						!li.issue.fields.title.toLowerCase().includes(needle) &&
-						!li.issue.sections.some((s) => s.markdown.toLowerCase().includes(needle))
-					) {
-						return false;
-					}
-				}
-				if (f.type && li.issue.fields.issueType !== f.type) return false;
-				if (f.sprintId) {
-					const inSprint =
-						li.issue.fields.sprintId === f.sprintId ||
-						li.issue.fields.relations.some((r) => r.id === f.sprintId);
-					if (!inSprint) return false;
-				}
-				return true;
-			});
-		});
-	});
-
 	function findLoaded(id: string): LoadedIssue | undefined {
 		return rowById.get(id);
 	}
 
 	function findColumnForStatus(status: string): number {
-		return columns.findIndex((c) => c.id === status);
+		const configured = findIssueStatus(columns, status);
+		return configured ? columns.indexOf(configured) : -1;
 	}
 
 	function open(id: string): void {
@@ -198,26 +147,9 @@
 		if (isReadOnly) return;
 		if (!e.dataTransfer) return;
 
-		// Hide the native drag ghost so we can render our own animated one
-		const emptyImg = new Image();
-		emptyImg.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-		e.dataTransfer.setDragImage(emptyImg, 0, 0);
-
 		draggedId = li.issue.id;
 		e.dataTransfer.effectAllowed = 'move';
 		e.dataTransfer.setData('text/plain', String(li.issue.id));
-		dragPos = { x: e.clientX, y: e.clientY };
-
-		// Slight delay so the browser captures the element visually
-		// before we apply the dragging style.
-		requestAnimationFrame(() => {
-			draggedId = li.issue.id;
-		});
-	}
-
-	function onDrag(e: DragEvent): void {
-		if (e.clientX === 0 && e.clientY === 0) return;
-		dragPos = { x: e.clientX, y: e.clientY };
 	}
 
 	function onDragOver(e: DragEvent, groupId: string, colId: string): void {
@@ -241,7 +173,7 @@
 		}
 	}
 
-	function onDrop(e: DragEvent, groupId: string, colId: string): void {
+	function onDrop(e: DragEvent, colId: string): void {
 		e.preventDefault();
 		dropTargetId = null;
 
@@ -252,56 +184,69 @@
 		const movedId = draggedId;
 		draggedId = null;
 
-		justDroppedId = movedId;
-		setTimeout(() => {
-			if (justDroppedId === movedId) justDroppedId = null;
-		}, 400);
-
 		checkDoDAndSave(movedId, colId);
 	}
 
 	function onDragEnd(): void {
 		draggedId = null;
 		dropTargetId = null;
-		dragPos = null;
 	}
 
 	let dodModalOpen = $state(false);
 	let dodPendingIssueId = $state<string | null>(null);
 	let dodPendingColId = $state<string | null>(null);
+	let dodPendingFocus: 'card' | 'select' | null = null;
+	let dodDialog: HTMLDialogElement | undefined = $state();
 	let dodChecks = $state<boolean[]>([]);
 
 	const dodList = $derived(config.config?.definition_of_done ?? []);
 	const dodAllChecked = $derived(dodChecks.length > 0 && dodChecks.every((c) => c));
 
-	function checkDoDAndSave(id: string, newStatus: string): void {
+	function checkDoDAndSave(
+		id: string,
+		newStatus: string,
+		restoreFocus: 'card' | 'select' | null = null
+	): void {
+		if (
+			isReadOnly ||
+			findIssueStatus(columns, findLoaded(id)?.issue.fields.status ?? '')?.id === newStatus
+		)
+			return;
 		const statusObj = columns.find((c) => c.id === newStatus);
 		if (statusObj && statusObj.category === 'done' && dodList.length > 0) {
 			dodPendingIssueId = id;
 			dodPendingColId = newStatus;
+			dodPendingFocus = restoreFocus;
 			dodChecks = dodList.map(() => false);
 			dodModalOpen = true;
+			void tick().then(() => dodDialog?.showModal());
 			return;
 		}
 		storesUpdateAndSave(id, newStatus);
+		if (restoreFocus === 'select') focusCard(id, 'select');
 	}
 
 	function confirmDoD(): void {
 		if (dodPendingIssueId !== null && dodPendingColId !== null) {
 			storesUpdateAndSave(dodPendingIssueId, dodPendingColId);
 		}
-		dodModalOpen = false;
+		cancelDoD();
 	}
 
 	function cancelDoD(): void {
+		const id = dodPendingIssueId;
+		const control = dodPendingFocus;
+		dodDialog?.close();
 		dodModalOpen = false;
 		dodPendingIssueId = null;
 		dodPendingColId = null;
+		dodPendingFocus = null;
+		if (id && control) focusCard(id, control);
 	}
 
 	function storesUpdateAndSave(id: string, newStatus: string): void {
 		const li = findLoaded(id);
-		if (!li) return;
+		if (!li || isReadOnly) return;
 		const oldStatus = li.issue.fields.status;
 		if (oldStatus === newStatus) return;
 		issues.update(id, { fields: { status: newStatus } });
@@ -312,10 +257,11 @@
 		});
 	}
 
-	function focusCard(id: string): void {
-		queueMicrotask(() => {
-			const el = document.querySelector<HTMLElement>(`[data-card-id="${id}"]`);
-			el?.focus();
+	function focusCard(id: string, control: 'card' | 'select' = 'card'): void {
+		void tick().then(() => {
+			const attr = control === 'select' ? 'data-move-card-id' : 'data-card-id';
+			const el = document.querySelector<HTMLElement>(`[${attr}="${CSS.escape(id)}"]`);
+			(el ?? document.querySelector<HTMLElement>('[data-testid="kanban-view"]'))?.focus();
 		});
 	}
 
@@ -338,7 +284,10 @@
 		if (pickedUpId === id) {
 			// Drop in place — no status change, just clear the pickup.
 			pickedUpId = null;
-			announcement = t('kanban.dropped', { id, col: li.issue.fields.status });
+			announcement = t('kanban.dropped', {
+				id,
+				col: findIssueStatus(columns, li.issue.fields.status)?.name ?? li.issue.fields.status
+			});
 			return true;
 		}
 		// Pick up a different card; replace the lifted one.
@@ -358,7 +307,7 @@
 		}
 		if (!targetGroup) return;
 
-		const colCards = groupedCards[targetGroup.id]?.[li.issue.fields.status] ?? [];
+		const colCards = groupedCards[targetGroup.id]?.[columns[colIdx].id] ?? [];
 		const withinIdx = colCards.findIndex((c) => c.issue.id === li.issue.id);
 
 		// Escape cancels an active pickup. Outside of pickup mode
@@ -403,6 +352,7 @@
 				break;
 			case 'Enter':
 			case ' ':
+				if (isReadOnly) return;
 				// Space / Enter on a focused card is now the DnD
 				// pickup / drop verb (Step 8, NFR-4 WAI-ARIA
 				// parity). The arrow-only path remains the primary
@@ -410,7 +360,7 @@
 				// requirement).
 				e.preventDefault();
 				e.stopPropagation();
-				if (!isReadOnly) handlePickupToggle(li);
+				handlePickupToggle(li);
 				return;
 			default:
 				return;
@@ -429,10 +379,14 @@
 			// In Local Mode this is a synchronous `LocalFsAdapter.write`;
 			// in Remote Mode the call enqueues against the commit
 			// queue and the debounce coalesces multiple drags.
-			checkDoDAndSave(li.issue.id, targetCol.id);
+			checkDoDAndSave(li.issue.id, targetCol.id, 'card');
+			if (dodModalOpen) {
+				pickedUpId = null;
+				return;
+			}
 			if (lifted) {
 				// Implicit drop: the arrow key finishes the lift.
-				announcement = t('kanban.dropped', { id: li.issue.id, col: targetCol.id });
+				announcement = t('kanban.dropped', { id: li.issue.id, col: targetCol.name });
 				pickedUpId = null;
 			}
 		}
@@ -457,12 +411,15 @@
 </div>
 
 <div
-	class="flex min-h-[calc(100vh-var(--topbar-height)-4rem)] flex-col gap-8 overflow-y-auto bg-background p-6"
+	class="board"
 	data-testid="kanban-view"
+	role="region"
+	tabindex="-1"
+	aria-label={t('leftrail.view.kanban')}
 >
 	{#each groups as group (group.id)}
 		{#if groupBy === 'none' || groupBy === undefined}
-			<div class="flex gap-6 overflow-x-auto pb-4">
+			<div class="lanes">
 				{@render columnSet(group)}
 			</div>
 		{:else}
@@ -480,7 +437,7 @@
 					>
 					{group.title}
 				</summary>
-				<div class="flex gap-6 overflow-x-auto bg-background p-6">
+				<div class="lanes grouped">
 					{@render columnSet(group)}
 				</div>
 			</details>
@@ -492,49 +449,33 @@
 	{#each columns as col (col.id)}
 		{@const colCards = groupedCards[group.id]?.[col.id] ?? []}
 		{@const isDropTarget = dropTargetId === `${group.id}:${col.id}` && draggedId !== null}
-		<div
+		<section
 			role="group"
-			aria-label={col.id}
-			class="flex w-80 shrink-0 flex-col rounded-2xl border bg-surface p-4 shadow-sm transition-colors duration-150
-				{isDropTarget ? 'border-primary bg-primary/5 ring-2 ring-primary ring-inset' : 'border-border'}"
+			aria-label={col.name}
+			class="lane"
+			class:target={isDropTarget}
+			style:--accent={col.color}
 			data-testid="kanban-column"
 			data-column-id={col.id}
 			ondragover={(e) => onDragOver(e, group.id, col.id)}
 			ondragleave={(e) => onDragLeave(e, group.id, col.id)}
-			ondrop={(e) => onDrop(e, group.id, col.id)}
+			ondrop={(e) => onDrop(e, col.id)}
 		>
-			<div class="mb-3 flex items-center justify-between">
-				<h3
-					class="text-[11px] font-bold tracking-widest text-muted-foreground uppercase"
-					data-testid="kanban-column-header"
-				>
-					{col.id}
-				</h3>
-				<span
-					class="rounded-full px-2 py-0.5 text-[10px] font-bold tracking-widest"
-					style="background-color: {col.color ?? 'var(--color-cb-muted)'}; color: #fff"
-				>
-					{colCards.length}
-				</span>
-			</div>
-			<div class="space-y-2" role={colCards.length > 0 ? 'list' : undefined}>
+			<header class="lane-head">
+				<h3 data-testid="kanban-column-header">{col.name}</h3>
+				<span>{colCards.length}</span>
+			</header>
+			<ul class="cards">
 				{#each colCards as li (li.issue.id)}
 					{@const isLifted = pickedUpId === li.issue.id}
-					{@const isDragging = draggedId === li.issue.id}
-					{@const isJustDropped = justDroppedId === li.issue.id}
-					<li role="listitem">
+					{@const owner =
+						li.issue.fields.assignee &&
+						(ownerNames.get(li.issue.fields.assignee) || li.issue.fields.assignee)}
+					<li class="card" class:lifted={isLifted} class:dragging={draggedId === li.issue.id}>
 						<button
 							type="button"
+							class="card-open"
 							draggable={!isReadOnly}
-							class="flex w-full cursor-grab flex-col rounded-xl p-4 text-left transition-shadow duration-150 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-inset active:animate-shake active:cursor-grabbing
-								{isDragging
-								? 'opacity-0'
-								: isJustDropped
-									? 'animate-pop border border-primary bg-background shadow-md'
-									: isLifted
-										? 'scale-[1.02] border border-primary bg-background shadow-md ring-2 ring-primary ring-offset-2'
-										: 'border border-border bg-background shadow-sm hover:shadow-[var(--shadow-soft)]'}
-								{isReadOnly ? '!cursor-pointer active:!animate-none active:!cursor-pointer' : ''}"
 							data-testid="kanban-card"
 							data-card-id={li.issue.id}
 							data-lifted={isLifted ? 'true' : 'false'}
@@ -543,122 +484,73 @@
 							aria-label={t('kanban.cardAria', {
 								id: li.issue.id,
 								title: li.issue.fields.title,
-								col: col.id
+								col: col.name
 							})}
+							title={[li.issue.fields.title, epicFor(li), li.issue.fields.issueType, owner]
+								.filter(Boolean)
+								.join(' · ')}
 							onclick={() => open(li.issue.id)}
 							onkeydown={(e) => onCardKeydown(e, li)}
 							ondragstart={(e) => onDragStart(e, li)}
-							ondrag={onDrag}
 							ondragend={onDragEnd}
 						>
-							<div class="mb-2 flex items-start gap-2">
-								<span class="mt-0.5 shrink-0 font-mono text-[11px] text-muted-foreground">
-									{li.issue.id.toString().padStart(4, '0')}
-								</span>
-								<div class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-									{#if epicFor(li)}
-										<span
-											class="max-w-[120px] truncate rounded bg-primary/10 px-2 py-0.5 text-[10px] font-bold tracking-widest text-primary uppercase"
-											title={epicFor(li)}
-										>
-											{epicFor(li)}
-										</span>
-									{/if}
-									<span
-										class="shrink-0 rounded bg-foreground/5 px-2 py-0.5 text-[10px] font-bold tracking-widest text-muted-foreground uppercase"
-										>{li.issue.fields.issueType}</span
-									>
-								</div>
-							</div>
-							<div class="mb-3 text-sm leading-snug font-medium text-foreground">
-								{li.issue.fields.title}
-							</div>
-							{#if li.issue.fields.assignee}
-								<div
-									class="mt-auto flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
-								>
-									<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-										><path
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											stroke-width="2"
-											d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-										></path></svg
-									>
-									{li.issue.fields.assignee}
-								</div>
-							{/if}
-							{#if isLifted}
-								<span id="kanban-activate-hint" class="sr-only">
-									{t('kanban.activateHint')}
-								</span>
-							{/if}
+							<span class="card-meta"
+								><span class="identifier">#{li.issue.id}</span>
+								{#if owner}<span class="avatar" title={owner}>{initials(owner)}</span>{/if}
+							</span>
+							<span class="card-title">{li.issue.fields.title}</span>
 						</button>
+						{#if !isReadOnly}
+							<label class="move">
+								<svg
+									class="h-4 w-4"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M3 8h18l-4-4m4 12H3l4 4" />
+								</svg>
+								<select
+									data-move-card-id={li.issue.id}
+									aria-label={t('filter.statusLabel') + ' · #' + li.issue.id}
+									value={col.id}
+									onchange={(e) => {
+										const next = e.currentTarget.value;
+										e.currentTarget.value = col.id;
+										checkDoDAndSave(
+											li.issue.id,
+											next,
+											document.activeElement === e.currentTarget ? 'select' : null
+										);
+									}}
+								>
+									{#each columns as choice (choice.id)}<option value={choice.id}
+											>{choice.name}</option
+										>{/each}
+								</select>
+							</label>
+						{/if}
 					</li>
 				{/each}
-				{#if colCards.length === 0}
-					<div class="py-4 text-center text-xs italic opacity-50">{t('formFields.noIssues')}</div>
-				{/if}
-			</div>
-		</div>
+			</ul>
+			{#if colCards.length === 0}<p class="empty">{t('formFields.noIssues')}</p>{/if}
+		</section>
 	{/each}
 {/snippet}
-
-{#if draggedId !== null && dragPos !== null}
-	{@const li = findLoaded(draggedId)}
-	{#if li}
-		<div
-			class="pointer-events-none fixed z-50 animate-shake"
-			style="left: {dragPos.x}px; top: {dragPos.y}px; margin-left: -160px; margin-top: -60px;"
-		>
-			<div
-				class="flex w-80 flex-col rounded-xl border-2 border-primary bg-background p-4 text-left shadow-2xl"
-			>
-				<div class="mb-2 flex items-start gap-2">
-					<span class="mt-0.5 shrink-0 font-mono text-[11px] text-muted-foreground">
-						{li.issue.id.toString().padStart(4, '0')}
-					</span>
-					<div class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-						{#if epicFor(li)}
-							<span
-								class="max-w-[120px] truncate rounded bg-primary/10 px-2 py-0.5 text-[10px] font-bold tracking-widest text-primary uppercase"
-							>
-								{epicFor(li)}
-							</span>
-						{/if}
-						<span
-							class="shrink-0 rounded bg-foreground/5 px-2 py-0.5 text-[10px] font-bold tracking-widest text-muted-foreground uppercase"
-							>{li.issue.fields.issueType}</span
-						>
-					</div>
-				</div>
-				<div class="mb-3 text-sm leading-snug font-medium text-foreground">
-					{li.issue.fields.title}
-				</div>
-				{#if li.issue.fields.assignee}
-					<div class="mt-auto flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-						<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-							><path
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								stroke-width="2"
-								d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-							></path></svg
-						>
-						{li.issue.fields.assignee}
-					</div>
-				{/if}
-			</div>
-		</div>
-	{/if}
-{/if}
+<span id="kanban-activate-hint" class="sr-only">{t('kanban.activateHint')}</span>
 
 {#if dodModalOpen}
-	<!-- We can use a simple custom modal or the existing Modal component from ui.svelte -->
-	<!-- The project has a Modal component, let's use it. We'll import it above if not already done, wait I didn't import it. I'll just use a native overlay here. -->
-	<div
-		class="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 backdrop-blur-sm"
-		role="dialog"
+	<dialog
+		bind:this={dodDialog}
+		class="fixed inset-0 m-auto max-w-[calc(100%-2rem)] rounded-xl bg-surface text-foreground shadow-xl backdrop:bg-background/80"
+		oncancel={(event) => {
+			event.preventDefault();
+			cancelDoD();
+		}}
 		aria-modal="true"
 		aria-labelledby="dod-title"
 	>
@@ -719,5 +611,191 @@
 				</button>
 			</div>
 		</div>
-	</div>
+	</dialog>
 {/if}
+
+<style>
+	.board {
+		height: 100%;
+		min-width: 0;
+		max-width: 100%;
+		overflow: auto;
+		padding: 0.75rem clamp(0.75rem, 2vw, 1.75rem) 1.5rem;
+	}
+	.lanes {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: max(10.5rem, calc((100% - 2.25rem) / 4));
+		gap: 0.75rem;
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		padding: 3px 2px 0.75rem;
+	}
+	.grouped {
+		padding: 0.75rem;
+	}
+	.lane {
+		min-width: 0;
+		border-radius: 0.45rem;
+	}
+	.target {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
+		background: var(--color-muted);
+	}
+	.lane-head,
+	.card-meta {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.lane-head {
+		margin: 0 0 0.55rem;
+		padding: 0.3rem 0.2rem;
+		font-size: 0.94rem;
+	}
+	.lane-head h3 {
+		font-weight: 650;
+		overflow-wrap: anywhere;
+	}
+	.lane-head > span,
+	.avatar {
+		background: color-mix(in srgb, var(--accent) 20%, var(--color-surface));
+		color: var(--color-foreground);
+		border-radius: 999px;
+	}
+	.lane-head > span {
+		font-size: 0.75rem;
+		padding: 0.05rem 0.45rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.cards {
+		list-style: none;
+		display: grid;
+		gap: 0.5rem;
+	}
+	.card {
+		position: relative;
+		border: 1px solid var(--color-border);
+		border-radius: 0.45rem;
+		background: var(--color-surface);
+	}
+	.card:hover,
+	.card:focus-within,
+	.lifted {
+		border-color: var(--color-muted-foreground);
+	}
+	.dragging {
+		opacity: 0.55;
+	}
+	.card-open {
+		display: block;
+		width: 100%;
+		text-align: left;
+		padding: 0.45rem 0.65rem 0.55rem;
+		color: var(--color-foreground);
+		border-radius: inherit;
+	}
+	.card-open[draggable='true'] {
+		cursor: grab;
+	}
+	.card-open:focus-visible,
+	.move:focus-within {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 1px;
+	}
+	.card-meta {
+		justify-content: space-between;
+		min-height: 1.45rem;
+	}
+	.identifier {
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		color: var(--color-muted-foreground);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.avatar {
+		font-size: 0.66rem;
+		min-width: 1.4rem;
+		height: 1.4rem;
+		display: grid;
+		place-items: center;
+		font-weight: 700;
+	}
+	.card-title {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		font-size: 0.91rem;
+		line-height: 1.3;
+		font-weight: 600;
+	}
+	.move {
+		position: absolute;
+		top: 0.12rem;
+		right: 2.3rem;
+		display: grid;
+		place-items: center;
+		min-width: 1.65rem;
+		height: 1.65rem;
+		border-radius: 0.3rem;
+		background: var(--color-surface);
+		color: var(--color-muted-foreground);
+		opacity: 0;
+	}
+	.card:hover .move,
+	.card:focus-within .move {
+		opacity: 1;
+	}
+	.move select {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.empty {
+		font-size: 0.8rem;
+		color: var(--color-muted-foreground);
+		border: 1px dashed var(--color-border);
+		border-radius: 0.45rem;
+		padding: 0.5rem 0.65rem;
+	}
+	@media (hover: none), (max-width: 640px) {
+		.move {
+			opacity: 1;
+			min-width: 44px;
+			height: 44px;
+			right: 0;
+			top: 0;
+		}
+		.card:has(.move) .card-meta {
+			margin-right: 2rem;
+		}
+	}
+	@media (max-width: 640px) {
+		.lanes {
+			grid-auto-columns: min(calc(100% - 2rem), 24rem);
+			scroll-snap-type: x proximity;
+		}
+		.lanes:has(.lane:only-child) {
+			grid-auto-columns: 100%;
+		}
+		.lane {
+			scroll-snap-align: start;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.board *,
+		.board *::before {
+			transition: none !important;
+			animation: none !important;
+		}
+	}
+</style>

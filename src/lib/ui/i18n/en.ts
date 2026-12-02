@@ -2,6 +2,8 @@ import type { Params } from './types';
 
 export const en = {
 	common: {
+		remoteBranchMissing: (params: Params) =>
+			`Branch “${params.branch}” does not exist. Choose an existing branch or open the repository in edit mode.`,
 		save: 'Save',
 		discard: 'Discard',
 		close: 'Close',
@@ -107,20 +109,30 @@ export const en = {
 	home: {
 		heroTitle: 'quill.md',
 		heroSubtitle: 'Items that travel with your repo',
+		chooseModeTitle: 'Open a folder or a Git repository',
 		chooseModeAria: 'Choose a mode',
 		openLocalTitle: 'Open a local folder',
-		openLocalBody:
-			'Pick a folder on your machine to edit items stored under .quill.md/. Requires a Chromium-based browser.',
+		openLocalBody: 'Pick a folder on this device to view and edit your Markdown issues.',
+		localPrivacy: 'Your files stay on this device',
 		openLocalButton: 'Open local folder',
-		openRemoteTitle: 'Browse a remote repository',
+		openRemoteTitle: 'Open a remote repository',
 		openRemoteBody:
-			'Edit items stored in any Git provider. Each save lands as a commit on the `quill-md` branch.',
-		openRemoteButton: 'Open remote',
+			'Browse issues on GitHub or GitLab. In edit mode, saves are committed to the selected branch.',
+		openRemoteButton: 'Open repository',
+		remoteUrlLabel: 'Repository URL',
 		remoteUrlPlaceholder: 'https://github.com/owner/repo',
-		remoteBranchPlaceholder: 'main',
-		remotePatLabel: 'Personal Access Token (optional for public repos)',
-		remotePatPlaceholder: 'ghp_…',
-		remotePatHelp: 'Held in memory for this session only.',
+		remoteBranchLabel: 'Branch',
+		remoteBranchPlaceholder: 'quill-md',
+		remoteOptions: 'Branch and token',
+		checkingRemote: 'Checking repository access…',
+		remoteUnsupported: 'Enter a repository URL from a supported Git provider.',
+		remoteInvalid: 'Enter the full repository URL, including its owner or group.',
+		remotePatLabel: 'Personal access token',
+		remotePatPlaceholder: 'Paste your token',
+		remotePatHelp: 'Required for this access mode. Stored for this browser tab’s session.',
+		remoteOptionalPatHelp: 'Optional for public repositories in read-only mode.',
+		remoteUninitialized:
+			'This repository has no Quill.md configuration. Open it in edit mode with a token to set it up.',
 		remotePatOptional: 'Public repository detected. PAT is optional (read-only mode).',
 		remotePatWarning:
 			'Without a token, loading is significantly slower due to API limits. Add a PAT for instant speeds.',
@@ -131,6 +143,7 @@ export const en = {
 			`Restore Last Session: Re-grant permission to ${params.folder}`,
 		restoreSessionBody:
 			'Your browser dropped permissions for the local folder on reload. Click here to re-grant access.',
+		restoreSessionAction: 'Restore access',
 		fsaUnavailable:
 			'Your browser does not support the File System Access API. Use Chrome, Edge, Brave, Arc, Opera, or Vivaldi for Local Edit Mode.',
 
@@ -143,16 +156,16 @@ export const en = {
 		howItWorks: {
 			title: 'How it works',
 			pickFolder: {
-				title: '1. Select Local Directory',
-				body: 'Leverage the File System Access API to mount a local repository. According to security best practices, 100% of your data remains strictly on your local machine with zero data exfiltration.'
+				title: 'Open your workspace',
+				body: 'Choose a local folder or connect a Git repository.'
 			},
 			browse: {
-				title: '2. Analyze Repository Data',
-				body: 'Visualize issues through Kanban, Gantt, and List interfaces. Industry studies demonstrate that structured Git-native tracking increases issue resolution efficiency by up to 37%.'
+				title: 'See work in context',
+				body: 'Switch between List, Kanban, and Gantt as you work.'
 			},
 			edit: {
-				title: '3. Immutable Markdown Commits',
-				body: 'All mutations are persisted directly to disk as standard Markdown files. This decentralized architecture ensures zero vendor lock-in and 100% cryptographic integrity of your project history.'
+				title: 'Keep your Markdown',
+				body: 'Issues are stored as Markdown alongside your code.'
 			}
 		}
 	},
@@ -307,6 +320,7 @@ export const en = {
 	},
 
 	list: {
+		pageCount: (params: Params) => `Page ${params.page} of ${params.total}`,
 		countPill: (params: Params) =>
 			`${params.filtered} of ${params.total} ${params.total === 1 ? 'item' : 'items'}`,
 		sortLabel: (params: Params) => `Sort: ${params.key} (${params.dir})`,
@@ -346,7 +360,7 @@ export const en = {
 			`Starts ${params.start ?? 'unknown'}, ` +
 			(params.end ? `ends ${params.end}.` : `duration ${params.duration ?? '?'} days.`),
 		truncation: '…',
-		fallbackSummary: 'Textual fallback (NFR-4 accessibility)',
+		fallbackSummary: 'Schedule table',
 		fallbackEmpty: 'No items match the current filter.',
 		fallbackNotScheduled: 'Not scheduled',
 		fallbackHeaders: {
@@ -362,6 +376,8 @@ export const en = {
 	},
 
 	filter: {
+		assigneeLabel: 'Assignee',
+		moreFilters: 'More filters',
 		searchLabel: 'Search',
 		searchPlaceholder: 'title or section body…',
 		statusLabel: 'Status',
@@ -418,6 +434,12 @@ export const en = {
 		selectFrameworkAria: (params: Params) => `Select framework ${params.name}`,
 		frameworkIncludes: (params: Params) =>
 			`Includes ${params.templates} templates · ${params.statuses} statuses`,
+		presetCount: (params: Params) => `${params.n} available presets`,
+		previewTitle: 'Preset preview',
+		aboutPreset: 'About this preset',
+		previewEmpty: 'Choose a preset to see the statuses and issue types it installs.',
+		previewStatuses: 'Statuses',
+		previewTypes: 'Issue types',
 		recommended: 'Recommended'
 	},
 	sprint: {

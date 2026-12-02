@@ -25,6 +25,7 @@ export interface RemoteSessionMeta {
 	readonly url: RepoUrl;
 	readonly editBranch: Branch;
 	readonly customBaseUrl?: string;
+	readonly readOnly?: boolean;
 	readonly displayName: string;
 	readonly authorLogin: string;
 }

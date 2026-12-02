@@ -33,6 +33,7 @@ import {
 import {
 	AdapterNotFoundError,
 	RemoteAuthError,
+	RemoteBranchMissingError,
 	RemoteFetchError,
 	RemoteUnsupportedHostError
 } from './errors.ts';
@@ -59,6 +60,7 @@ export interface FetchOptions {
 	readonly url: RepoUrl;
 	readonly branch: Branch;
 	readonly pat: string;
+	readonly readOnly?: boolean;
 	readonly editBranch?: string;
 	readonly customBaseUrl?: string;
 	readonly preferredProviderId?: string;
@@ -180,7 +182,14 @@ export async function fetchSubtree(options: FetchOptions): Promise<FetchResult> 
 			};
 
 	const editBranch = (options.editBranch ?? DEFAULT_EDIT_BRANCH) as Branch;
-	const tip = await ensureEditBranch(provider, parsed, editBranch, options.pat, author);
+	const tip = await ensureEditBranch(
+		provider,
+		parsed,
+		editBranch,
+		options.pat,
+		author,
+		options.readOnly
+	);
 
 	const cacheKey = makeCacheKey(parsed.canonicalUrl, editBranch, tip.sha);
 	const cached = await getSnapshot(cacheKey).catch(() => null);
@@ -220,10 +229,14 @@ async function ensureEditBranch(
 	parsed: ParsedRepo,
 	branch: Branch,
 	pat: string,
-	author: { name: string; email: string }
+	author: { name: string; email: string },
+	readOnly = false
 ): Promise<BranchTip> {
 	const existing = await provider.getBranch(parsed, branch, pat);
 	if (existing) return existing;
+	if (readOnly) {
+		throw new RemoteBranchMissingError(branch);
+	}
 	if (!pat) {
 		throw new RemoteAuthError(
 			`Branch '${branch}' not found. A Personal Access Token (PAT) is required to initialize Quill.md.`

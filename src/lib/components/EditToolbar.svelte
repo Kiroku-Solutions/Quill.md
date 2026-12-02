@@ -21,6 +21,7 @@
 	import { t } from '$lib/ui/strings';
 	import { TRASH_DIRECTORY } from '$lib/adapters';
 	import { isAnyRemoteError } from '$lib/adapters/feature-detect';
+	import { RemoteBranchMissingError } from '$lib/adapters/errors';
 	import Globe from '@lucide/svelte/icons/globe';
 	import GitBranch from '@lucide/svelte/icons/git-branch';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -30,7 +31,9 @@
 	import Download from '@lucide/svelte/icons/download';
 	import NewIssueModal from './NewIssueModal.svelte';
 	import EmptyTrashModal from './EmptyTrashModal.svelte';
+	import WorkspaceHeader from './WorkspaceHeader.svelte';
 	import { getStores } from '$lib/state';
+	import { matchesIssueViewFilter } from '$lib/services/issue-view-filter';
 
 	const stores = getStores();
 	// The commit queue is a singleton owned by the mode store
@@ -41,6 +44,7 @@
 
 	const isRemote = $derived(stores.mode.mode === 'remote');
 	const viewLabel = $derived(stores.view.view);
+	const hasWorkspaceHeader = $derived(['list', 'kanban', 'gantt'].includes(viewLabel));
 	const issueCount = $derived(stores.issues.issues.length);
 	const dirtyCount = $derived(stores.issues.dirty.size);
 	const pendingDepth = $derived(commitQueue.depth);
@@ -59,6 +63,8 @@
 		const filteredIssues = Array.from(stores.issues.byId.values())
 			.filter((li) => {
 				const f = stores.filter.filter;
+				if (hasWorkspaceHeader)
+					return matchesIssueViewFilter(li, f, stores.config.config?.statuses);
 				if (f.statusCategory && f.statusCategory !== 'all') {
 					const cfg = stores.config.config;
 					if (cfg) {
@@ -141,6 +147,8 @@
 			const name = (cause as { name?: string }).name;
 			if (name === 'RemotePatRequiredError') {
 				refreshError = t('common.remoteSessionExpired');
+			} else if (cause instanceof RemoteBranchMissingError) {
+				refreshError = t('common.remoteBranchMissing', { branch: cause.branch });
 			} else {
 				refreshError = (cause as Error).message;
 			}
@@ -220,126 +228,153 @@
 	);
 </script>
 
-<nav
-	class="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-6 py-3 backdrop-blur-xl transition-colors duration-[var(--motion-slow)]"
-	data-testid="edit-toolbar"
->
-	{#if !stores.mode.isReadOnly && isIssueView}
-		<Button variant="primary" size="sm" onclick={openNewIssue} data-testid="toolbar-new-issue">
-			{t('editToolbar.newIssue')}
-		</Button>
-		<Button
-			variant="secondary"
-			size="sm"
-			loading={importing}
-			onclick={handleImport}
-			data-testid="toolbar-import-issue"
-		>
-			{t('editToolbar.importIssue')}
-		</Button>
-		<Button variant="secondary" size="sm" onclick={openExport} data-testid="toolbar-export">
-			<Download class="mr-1 h-4 w-4" aria-hidden="true" />
-			{t('editToolbar.export') || 'Export'}
-		</Button>
-	{/if}
+{#if hasWorkspaceHeader}
+	<WorkspaceHeader {actions} />
+{:else}
+	{@render actions()}
+{/if}
 
-	<Button
-		variant="ghost"
-		size="sm"
-		loading={refreshing}
-		onclick={refresh}
-		data-testid="toolbar-refresh"
+{#snippet actions()}
+	<nav
+		class={hasWorkspaceHeader
+			? 'mb-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border pb-3'
+			: 'sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-6 py-3 backdrop-blur-xl transition-colors duration-[var(--motion-slow)]'}
+		data-testid="edit-toolbar"
 	>
-		<RefreshCw class="mr-1 h-4 w-4" aria-hidden="true" />
-		{t('common.refresh')}
-	</Button>
-
-	{#if isRemote && pendingDepth > 0}
-		<Button
-			variant="primary"
-			size="sm"
-			loading={isFlushing}
-			onclick={pushNow}
-			data-testid="toolbar-push-now"
-		>
-			<UploadCloud class="mr-1 h-4 w-4" aria-hidden="true" />
-			Push now ({pendingDepth})
-		</Button>
-	{/if}
-
-	<span
-		class="rounded-md bg-foreground/5 px-2 py-1 text-[11px] font-bold tracking-widest text-muted-foreground uppercase"
-		data-testid="toolbar-view-label"
-	>
-		{viewLabel}
-	</span>
-
-	{#if isRemote}
-		<span
-			class="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-[11px] font-bold tracking-widest text-primary uppercase"
-			data-testid="toolbar-provider-pill"
-		>
-			<Globe class="h-3 w-3" aria-hidden="true" />
-			{providerLabel}
-		</span>
-		<span
-			class="inline-flex items-center gap-1 rounded-md bg-foreground/5 px-2 py-1 text-[11px] font-bold tracking-widest text-muted-foreground uppercase"
-			data-testid="toolbar-branch-pill"
-		>
-			<GitBranch class="h-3 w-3" aria-hidden="true" />
-			{stores.mode.editBranch ?? 'quill-md'}
-		</span>
-	{/if}
-
-	<div class="ml-auto flex items-center gap-2">
-		{#if !isRemote && isIssueView}
-			<Tooltip text={t('editToolbar.trashAria', { n: trashCount })} position="bottom">
-				<button
-					type="button"
-					class="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
-					onclick={openEmptyTrash}
-					data-testid="toolbar-trash"
-				>
-					<Trash class="h-4 w-4" aria-hidden="true" />
-					<span>{t('editToolbar.trashButton', { n: trashCount })}</span>
-					<span class="opacity-40">·</span>
-					<span>{t('editToolbar.trashEmptyLabel')}</span>
-				</button>
-			</Tooltip>
-		{/if}
-
-		<span
-			class="text-[11px] font-bold tracking-widest text-muted-foreground uppercase"
-			data-testid="toolbar-status"
-		>
-			{t('common.issueCount', { n: issueCount })} ·
-			{t('common.dirtyCount', { n: dirtyCount })}
-		</span>
-
-		{#if isRemote}
-			<Button variant="ghost" size="sm" onclick={signOut} data-testid="toolbar-signout">
-				<LogOut class="mr-1 h-4 w-4" aria-hidden="true" />
-				{t('editToolbar.signOut')}
+		{#if !stores.mode.isReadOnly && isIssueView}
+			<Button variant="primary" size="sm" onclick={openNewIssue} data-testid="toolbar-new-issue">
+				{t('editToolbar.newIssue')}
+			</Button>
+			<Button
+				variant="secondary"
+				size="sm"
+				loading={importing}
+				onclick={handleImport}
+				data-testid="toolbar-import-issue"
+			>
+				{t('editToolbar.importIssue')}
+			</Button>
+			<Button variant="secondary" size="sm" onclick={openExport} data-testid="toolbar-export">
+				<Download class="mr-1 h-4 w-4" aria-hidden="true" />
+				{t('editToolbar.export') || 'Export'}
 			</Button>
 		{/if}
-	</div>
 
-	{#if refreshError}
-		<span class="text-xs font-medium text-error" role="alert">{refreshError}</span>
-	{/if}
-	{#if queueError && isAnyRemoteError(queueError)}
-		<div class="mt-2 w-full">
-			<Alert variant="error">
-				{queueError.message}
-				{#if queueError.name === 'RemoteConflictError'}
-					<Button variant="secondary" size="sm" class="ml-2" onclick={refresh}
-						>{t('editToolbar.pullToRefresh')}</Button
-					>
+		<Button
+			variant="ghost"
+			size="sm"
+			loading={refreshing}
+			onclick={refresh}
+			data-testid="toolbar-refresh"
+		>
+			<RefreshCw class="mr-1 h-4 w-4" aria-hidden="true" />
+			{t('common.refresh')}
+		</Button>
+
+		{#if isRemote && pendingDepth > 0}
+			<Button
+				variant="primary"
+				size="sm"
+				loading={isFlushing}
+				onclick={pushNow}
+				data-testid="toolbar-push-now"
+			>
+				<UploadCloud class="mr-1 h-4 w-4" aria-hidden="true" />
+				{t('editToolbar.pushNow', { n: pendingDepth })}
+			</Button>
+		{/if}
+
+		{#if !hasWorkspaceHeader}
+			<span
+				class="rounded-md bg-foreground/5 px-2 py-1 text-[11px] font-bold tracking-widest text-muted-foreground uppercase"
+				data-testid="toolbar-view-label"
+			>
+				{viewLabel}
+			</span>
+		{/if}
+
+		{#if isRemote}
+			<span
+				class="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-[11px] font-bold tracking-widest text-primary uppercase"
+				data-testid="toolbar-provider-pill"
+			>
+				<Globe class="h-3 w-3" aria-hidden="true" />
+				{providerLabel}
+			</span>
+			<span
+				class="inline-flex items-center gap-1 rounded-md bg-foreground/5 px-2 py-1 text-[11px] font-bold tracking-widest text-muted-foreground uppercase"
+				data-testid="toolbar-branch-pill"
+			>
+				<GitBranch class="h-3 w-3" aria-hidden="true" />
+				{stores.mode.editBranch ?? 'quill-md'}
+			</span>
+		{/if}
+
+		<div
+			class={hasWorkspaceHeader
+				? 'flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto'
+				: 'ml-auto flex items-center gap-2'}
+		>
+			{#if !isRemote && isIssueView}
+				{#if hasWorkspaceHeader}
+					{@render trashAction()}
+				{:else}
+					<Tooltip text={t('editToolbar.trashAria', { n: trashCount })} position="bottom">
+						{@render trashAction()}
+					</Tooltip>
 				{/if}
-			</Alert>
+			{/if}
+
+			{#if !hasWorkspaceHeader || dirtyCount > 0}
+				<span
+					class="text-[11px] font-bold tracking-widest text-muted-foreground uppercase"
+					data-testid="toolbar-status"
+				>
+					{#if !hasWorkspaceHeader}{t('common.issueCount', { n: issueCount })} ·{/if}
+					{t('common.dirtyCount', { n: dirtyCount })}
+				</span>
+			{/if}
+
+			{#if isRemote}
+				<Button variant="ghost" size="sm" onclick={signOut} data-testid="toolbar-signout">
+					<LogOut class="mr-1 h-4 w-4" aria-hidden="true" />
+					{t('editToolbar.signOut')}
+				</Button>
+			{/if}
 		</div>
-	{/if}
-</nav>
+
+		{#if refreshError}
+			<span class="text-xs font-medium text-error" role="alert">{refreshError}</span>
+		{/if}
+		{#if queueError && isAnyRemoteError(queueError)}
+			<div class="mt-2 w-full">
+				<Alert variant="error">
+					{queueError.message}
+					{#if queueError.name === 'RemoteConflictError'}
+						<Button variant="secondary" size="sm" class="ml-2" onclick={refresh}
+							>{t('editToolbar.pullToRefresh')}</Button
+						>
+					{/if}
+				</Alert>
+			</div>
+		{/if}
+	</nav>
+{/snippet}
+
+{#snippet trashAction()}
+	<button
+		type="button"
+		class="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+		aria-label={hasWorkspaceHeader ? t('editToolbar.trashAria', { n: trashCount }) : undefined}
+		onclick={openEmptyTrash}
+		data-testid="toolbar-trash"
+	>
+		<Trash class="h-4 w-4" aria-hidden="true" />
+		<span>{t('editToolbar.trashButton', { n: trashCount })}</span>
+		<span class="opacity-40">·</span>
+		<span>{t('editToolbar.trashEmptyLabel')}</span>
+	</button>
+{/snippet}
 
 <NewIssueModal bind:open={newIssueOpen} onclose={() => (newIssueOpen = false)} />
 
