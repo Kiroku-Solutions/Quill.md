@@ -13,11 +13,13 @@
 
 	const { issues, filter, config, editor } = getStores();
 	const DAY = 86_400_000;
-	const LEFT = 18;
-	const RIGHT = 44;
-	const BAR_H = 28;
+	const LEFT = 2;
+	const BAR_H = 36;
+	const ROW_GAP = 8;
+	const MIN_WIDTH = 640;
 	let viewport = $state(0);
-	const svgWidth = $derived(Math.max(320, viewport));
+	const chartId = $props.id();
+	const svgWidth = $derived(Math.max(MIN_WIDTH, viewport));
 	const statuses = $derived(config.config?.statuses);
 
 	const data = $derived.by(() => {
@@ -74,8 +76,10 @@
 	});
 
 	const undated = $derived(data.undated);
+	const span = $derived(data.last - data.first);
+	const rightInset = $derived(span > 300 ? 100 : 74);
 	function xFor(day: number) {
-		return LEFT + ((day - data.first) / (data.last - data.first)) * (svgWidth - LEFT - RIGHT);
+		return LEFT + ((day - data.first) / span) * (svgWidth - LEFT - rightInset);
 	}
 	const layout = $derived.by(() => {
 		let y = 38;
@@ -91,16 +95,14 @@
 				const f = issue.fields;
 				const x = xFor(start);
 				const w = Math.max(4, xFor(end) - x);
-				const short = w < 110;
-				const roomLeft = x - LEFT - 7;
-				const roomRight = svgWidth - x - w - 11;
+				const short = w < 96;
+				const roomLeft = x - LEFT - 8;
+				const roomRight = svgWidth - x - w - 8;
 				const leftLabel = short && roomRight < 150 && roomLeft > roomRight;
-				const labelX = short ? (leftLabel ? x - 7 : x + w + 7) : x + 7;
-				const labelWidth = short ? (leftLabel ? roomLeft : roomRight) : w - 14;
+				const labelWidth = short ? (leftLabel ? roomLeft : roomRight) : w - 20;
+				const labelX = short ? (leftLabel ? LEFT : x + w + 8) : x + 10;
 				const id = brandIssueId(issue.id);
-				const maxChars = Math.max(1, Math.floor((labelWidth - (String(id).length + 2) * 8) / 9));
-				const label =
-					f.title.length > maxChars ? f.title.slice(0, maxChars) + t('gantt.truncation') : f.title;
+				const compactId = issue.id.length > 10 ? issue.id.slice(0, 6) + t('gantt.truncation') : id;
 				const status = findIssueStatus(statuses, f.status);
 				bars.push({
 					id,
@@ -112,7 +114,7 @@
 					labelX,
 					labelWidth,
 					leftLabel,
-					label,
+					compactId,
 					group,
 					title: f.title,
 					status: status?.name ?? f.status,
@@ -123,7 +125,7 @@
 					color: status?.color ?? fallbackColor(f.status)
 				});
 
-				y += 36;
+				y += BAR_H + ROW_GAP;
 			}
 			y += 8;
 		}
@@ -153,8 +155,8 @@
 
 	const axisTicks = $derived.by(() => {
 		if (!bars.length) return [];
-		const span = data.last - data.first;
-		const minimum = span / Math.max(1, Math.floor((svgWidth - LEFT - RIGHT) / 104));
+		const tickIntervals = Math.max(2, Math.floor((svgWidth - LEFT - rightInset) / 245));
+		const minimum = span / tickIntervals;
 		const step =
 			[1, 2, 3, 5, 7, 14, 30, 60, 90, 180, 365].find((s) => s >= minimum) ??
 			Math.ceil(minimum / 365) * 365;
@@ -174,7 +176,7 @@
 	}
 </script>
 
-<div class="max-w-full min-w-0 space-y-4 px-4 py-4 sm:px-6">
+<div class="max-w-full min-w-0 space-y-4 px-4 py-4 sm:px-6 lg:px-10">
 	{#if !bars.length}
 		<EmptyState
 			title={t(undated.length ? 'gantt.emptyTitle' : 'gantt.fallbackEmpty')}
@@ -190,7 +192,7 @@
 			>
 				<defs>
 					<marker
-						id="gantt-arrow"
+						id={chartId + '-arrow'}
 						viewBox="0 0 10 10"
 						refX="9"
 						refY="5"
@@ -202,17 +204,15 @@
 					</marker>
 				</defs>
 				{#each axisTicks as tick (tick.x)}
-					<line x1={tick.x} x2={tick.x} y1="29" y2={svgHeight - 4} stroke="var(--border)" />
-					<text x={Math.min(tick.x, svgWidth - 74)} y="19" text-anchor="start" class="tick"
-						>{tick.label}</text
-					>
+					<line class="grid-line" x1={tick.x} x2={tick.x} y1="34" y2={svgHeight - 4} />
+					<text x={tick.x} y="22" class="tick">{tick.label}</text>
 				{/each}
 				<g
 					class="pointer-events-none"
 					fill="none"
 					stroke="var(--muted-foreground)"
 					stroke-width="1"
-					marker-end="url(#gantt-arrow)"
+					marker-end={'url(#' + chartId + '-arrow)'}
 				>
 					{#each arrows as arrow, i (i)}<path d={arrow.d} />{/each}
 				</g>
@@ -226,7 +226,7 @@
 						role="button"
 						tabindex="0"
 						aria-label={t('gantt.barAria', { id: bar.id, title: bar.title })}
-						aria-describedby={'gantt-bar-desc-' + bar.id}
+						aria-describedby={chartId + '-bar-' + bar.id}
 						onclick={() => open(bar.id)}
 						onkeydown={(e) => {
 							if (e.key === 'Enter' || e.key === ' ') {
@@ -235,43 +235,37 @@
 							}
 						}}
 					>
-						<title>{bar.id} · {bar.title}</title>
-						<rect x={bar.x} y={bar.y} width={bar.w} height={bar.h} rx="5" />
-						<svg
-							x={bar.leftLabel ? bar.labelX - bar.labelWidth : bar.labelX}
-							y={bar.y}
-							width={bar.labelWidth}
-							height={bar.h}
-						>
-							<rect width={bar.labelWidth} height={bar.h} fill="transparent" />
-							<text
-								x={bar.leftLabel ? bar.labelWidth : 0}
-								y="18"
-								text-anchor={bar.leftLabel ? 'end' : 'start'}
-								><tspan class="number">#{bar.id}</tspan><tspan dx="6">{bar.label}</tspan></text
-							>
-						</svg>
+						<title>#{bar.id} · {bar.title} · {bar.status}</title>
+						<rect x={bar.x} y={bar.y} width={bar.w} height={bar.h} rx="9" />
+						<foreignObject x={bar.labelX} y={bar.y} width={bar.labelWidth} height={bar.h}>
+							<div class="bar-label" class:align-end={bar.leftLabel} aria-hidden="true">
+								{#if bar.labelWidth >= (String(bar.compactId).length > 4 ? 176 : 120)}
+									<span class="number">#{bar.compactId}</span>
+								{/if}
+								<span class="bar-title">{bar.title}</span>
+							</div>
+						</foreignObject>
 					</g>
 				{/each}
 			</svg>
-			<div class="sr-only" data-testid="gantt-bar-descriptions">
-				{#each bars as bar (bar.id)}
-					<span id={`gantt-bar-desc-${bar.id}`}>
-						{t('gantt.barDescription', {
-							status: bar.status,
-							type: bar.type,
-							group: bar.group,
-							start: bar.startDate ?? '?',
-							end: bar.endDate ?? '',
-							duration: bar.duration ?? 0
-						})}
-					</span>
-				{/each}
-			</div>
+		</div>
+		<div class="sr-only" data-testid="gantt-bar-descriptions">
+			{#each bars as bar (bar.id)}
+				<span id={chartId + '-bar-' + bar.id}>
+					{t('gantt.barDescription', {
+						status: bar.status,
+						type: bar.type,
+						group: bar.group,
+						start: bar.startDate ?? '?',
+						end: bar.endDate ?? '',
+						duration: bar.duration ?? 0
+					})}
+				</span>
+			{/each}
 		</div>
 	{/if}
 
-	<details class="rounded-xl border border-border bg-surface p-4 text-sm">
+	<details class="border-t border-border py-3 text-sm">
 		<summary
 			class="w-fit cursor-pointer rounded-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-primary"
 			>{t('gantt.fallbackSummary')}</summary
@@ -348,6 +342,7 @@
 		width: 100%;
 		min-width: 0;
 		overflow-x: auto;
+		overscroll-behavior-x: contain;
 	}
 	.chart-scroll > svg {
 		display: block;
@@ -356,14 +351,18 @@
 	.tick,
 	.number {
 		font-family: var(--font-mono);
-		fill: var(--muted-foreground);
 		font-weight: 500;
 	}
 	.tick {
-		font-size: 12px;
+		fill: var(--muted-foreground);
+		font-size: 15px;
+	}
+	.grid-line {
+		stroke: var(--border);
+		stroke-width: 1;
 	}
 	.group-heading {
-		font-size: 11px;
+		font-size: 12px;
 		font-weight: 650;
 		fill: var(--muted-foreground);
 	}
@@ -371,14 +370,30 @@
 		cursor: pointer;
 	}
 	.item > rect {
-		fill: color-mix(in srgb, var(--bar-color) 23%, var(--background));
-		stroke: color-mix(in srgb, var(--bar-color) 58%, var(--border));
+		fill: color-mix(in srgb, var(--bar-color) 27%, var(--background));
 	}
-	.item text {
-		pointer-events: bounding-box;
-		font-size: 12px;
+	.bar-label {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		height: 100%;
+		color: var(--foreground);
+		font-size: 0.9375rem;
 		font-weight: 600;
-		fill: var(--foreground);
+	}
+	.bar-label.align-end {
+		justify-content: flex-end;
+	}
+	.number {
+		flex: none;
+		color: var(--muted-foreground);
+		font-size: 0.8125rem;
+	}
+	.bar-title {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.item:focus-visible > rect,
 	.item:hover > rect {

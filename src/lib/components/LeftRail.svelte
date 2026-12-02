@@ -59,11 +59,11 @@
 			closeMobileNav();
 		}
 		if (event.key !== 'Tab') return;
-		const buttons = Array.from(
-			rail.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
-		).filter((button) => button.getClientRects().length > 0);
-		const first = buttons[0];
-		const last = buttons.at(-1);
+		const controls = Array.from(
+			rail.querySelectorAll<HTMLElement>('button:not(:disabled), summary')
+		).filter((control) => control.getClientRects().length > 0);
+		const first = controls[0];
+		const last = controls.at(-1);
 		if (event.shiftKey && document.activeElement === first) {
 			event.preventDefault();
 			last?.focus();
@@ -107,7 +107,7 @@
 	aria-modal={modal || undefined}
 	aria-label={t('leftrail.ariaLabel')}
 	class="fixed top-0 bottom-0 left-0 z-50 flex h-screen w-[var(--leftrail-width)] shrink-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border-r border-border bg-surface p-4 transition-transform duration-[var(--motion-base)] ease-out md:sticky md:top-[var(--topbar-height)] md:z-20 md:h-[calc(100vh-var(--topbar-height))] {showInlineFilters
-		? 'gap-3 md:w-52 md:p-3'
+		? 'gap-1 px-3 md:w-[13.25rem] md:py-4'
 		: 'gap-4'} {mobileOpen
 		? 'translate-x-0 shadow-2xl'
 		: '-translate-x-full md:shadow-none'} {stores.ui.sidebarCollapsed
@@ -140,12 +140,15 @@
 			<button
 				type="button"
 				aria-current={stores.view.view === tab.id ? 'page' : undefined}
-				class="flex cursor-pointer items-center justify-start gap-2 rounded-md px-3 py-2 text-sm font-semibold transition-colors duration-[var(--motion-fast)] ease-out focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none {stores
-					.view.view === tab.id
+				class="flex cursor-pointer items-center justify-start gap-2 rounded-md px-3 py-2 transition-colors duration-[var(--motion-fast)] ease-out focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none {showInlineFilters
+					? 'min-h-11 text-base font-medium md:min-h-9'
+					: 'text-sm font-semibold'} {stores.view.view === tab.id
 					? showInlineFilters
 						? 'bg-muted text-foreground'
 						: 'bg-primary text-primary-foreground'
-					: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+					: showInlineFilters
+						? 'hover:bg-muted'
+						: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
 				onclick={() => {
 					onViewChange(tab.id);
 				}}
@@ -154,15 +157,20 @@
 			</button>
 		{/each}
 	</div>
-	{#if stores.templates.templates.length > 0}
+	{#if !showInlineFilters && stores.templates.templates.length > 0}
 		<h2 class="mt-4 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
 			{t('leftrail.trackersHeading')}
 		</h2>
+		{@render trackerButtons()}
+	{/if}
+
+	{#snippet trackerButtons()}
 		<div class="flex flex-col gap-1">
 			{#each stores.templates.templates as tmpl (tmpl.id)}
 				{@const active = stores.view.view === 'list' && stores.filter.filter.type === tmpl.id}
 				<button
 					type="button"
+					aria-pressed={active}
 					class="flex cursor-pointer items-center justify-start gap-2 rounded-md px-3 py-2 text-sm font-semibold transition-colors duration-[var(--motion-fast)] ease-out focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none {active
 						? 'bg-primary text-primary-foreground'
 						: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
@@ -179,9 +187,13 @@
 				</button>
 			{/each}
 		</div>
-	{/if}
+	{/snippet}
 
-	<h2 class="mt-4 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
+	<h2
+		class={showInlineFilters
+			? 'sr-only'
+			: 'mt-4 text-[11px] font-bold tracking-widest text-muted-foreground uppercase'}
+	>
 		{t('leftrail.planningHeading')}
 	</h2>
 	<div class="flex flex-col gap-1">
@@ -213,7 +225,11 @@
 		</button>
 	</div>
 
-	<h2 class="mt-4 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
+	<h2
+		class={showInlineFilters
+			? 'sr-only'
+			: 'mt-4 text-[11px] font-bold tracking-widest text-muted-foreground uppercase'}
+	>
 		{t('leftrail.docsHeading', { default: 'Documentation' })}
 	</h2>
 	<div class="flex flex-col gap-1">
@@ -257,6 +273,17 @@
 			<span>{t('leftrail.view.todo', { default: 'To-Do List' })}</span>
 		</button>
 	</div>
+
+	{#if showInlineFilters && stores.templates.templates.length > 0}
+		<details class="mt-4 border-t border-border pt-2">
+			<summary
+				class="cursor-pointer rounded-md px-3 py-2 text-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary"
+			>
+				{t('leftrail.trackersHeading')}
+			</summary>
+			{@render trackerButtons()}
+		</details>
+	{/if}
 
 	{#if warningCount > 0 && firstWarningId !== null}
 		<button

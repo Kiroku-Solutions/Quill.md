@@ -231,7 +231,7 @@
 	});
 </script>
 
-<div class="px-4 py-4 sm:px-6" data-testid="list-view">
+<div class="px-4 py-4 sm:px-6 lg:px-10" data-testid="list-view">
 	<div
 		class="mb-2 flex items-center justify-between text-xs text-muted-foreground"
 		class:sr-only={filteredCount === total}

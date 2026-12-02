@@ -36,16 +36,21 @@
 	});
 </script>
 
-<section class="px-4 pt-5 sm:px-6 sm:pt-7" aria-labelledby="workspace-view-title">
-	<div class="mb-3 flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-		<h1 id="workspace-view-title" class="font-display text-3xl font-bold tracking-tight">
+<section class="px-4 pt-5 sm:px-6 lg:px-10" aria-labelledby="workspace-view-title">
+	<div class="mb-3 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+		<h1
+			id="workspace-view-title"
+			class="font-display text-3xl font-bold tracking-tight lg:text-4xl"
+		>
 			{t(`leftrail.view.${view.view}`)}
 		</h1>
-		<p class="text-sm text-muted-foreground tabular-nums">
+		<p class="ml-auto text-sm text-muted-foreground tabular-nums min-[72rem]:order-last">
 			{t('common.issueCount', { n: issues.issues.length })}
 		</p>
+		<div class="min-w-0 basis-full min-[72rem]:flex-1 min-[72rem]:basis-auto">
+			{@render actions()}
+		</div>
 	</div>
-	{@render actions()}
 	<div
 		class="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap"
 		data-testid="workspace-filters"
@@ -58,8 +63,8 @@
 			filter.filter.assignee ?? '',
 			assignees
 		)}
-		<label class="filter-label min-w-0 sm:w-52">
-			<span>{t('filter.searchLabel')}</span>
+		<label class="filter-label min-w-0 sm:w-56">
+			<span class="sm:sr-only">{t('filter.searchLabel')}</span>
 			<span class="relative">
 				<Search
 					class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2"
@@ -98,10 +103,10 @@
 	value: string,
 	options: readonly { id: string; name: string }[]
 )}
-	<label class="filter-label min-w-0 sm:w-32 lg:w-36">
+	<label class="filter-label select-filter">
 		<span>{label}</span>
 		<select
-			class="filter-control px-2.5"
+			class="filter-control min-w-0 px-2.5"
 			{value}
 			onchange={(event) => filter.set({ [key]: event.currentTarget.value || undefined })}
 		>
@@ -129,7 +134,7 @@
 		width: 100%;
 		min-height: 2.75rem;
 		border: 1px solid var(--border);
-		border-radius: var(--radius-xs);
+		border-radius: var(--radius-sm);
 		background: var(--surface);
 		color: var(--foreground);
 		font-size: 0.875rem;
@@ -153,6 +158,46 @@
 	@media (width >= 40rem) {
 		.filter-control {
 			min-height: 2.25rem;
+		}
+
+		.select-filter {
+			display: flex;
+			align-items: center;
+			gap: 0.375rem;
+			min-width: 0;
+			max-width: 14rem;
+			padding-inline-start: 0.75rem;
+			border: 1px solid var(--border);
+			border-radius: var(--radius-sm);
+			background: var(--surface);
+			font-size: 0.875rem;
+			font-weight: 500;
+		}
+
+		.select-filter .filter-control {
+			width: 7rem;
+			max-width: 10rem;
+			min-height: calc(2.25rem - 2px);
+			padding-inline-start: 0;
+			border: 0;
+			background: transparent;
+			font-weight: 600;
+		}
+
+		@supports (field-sizing: content) {
+			.select-filter .filter-control {
+				width: auto;
+				field-sizing: content;
+			}
+		}
+
+		.select-filter:focus-within {
+			outline: 2px solid var(--primary);
+			outline-offset: 2px;
+		}
+
+		.select-filter .filter-control:focus-visible {
+			outline: none;
 		}
 	}
 </style>

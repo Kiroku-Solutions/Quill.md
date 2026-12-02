@@ -4,9 +4,10 @@ import { render } from 'vitest-browser-svelte';
 import GanttView from '../../src/lib/components/GanttView.svelte';
 
 const open = vi.fn();
+const longId = 'f66113dd-0dd7-4a35-8aa3-05851a8c0364';
 const issues = Array.from({ length: 10 }, (_, index) => ({
 	issue: {
-		id: String(index + 1),
+		id: index === 8 ? longId : String(index + 1),
 		fields: {
 			title: index === 9 ? 'Needs an end date' : 'Scheduled item ' + index,
 			issueType: index < 5 ? 'task' : 'bug',
@@ -67,6 +68,17 @@ describe('Gantt timeline', () => {
 		document.querySelector('details')!.open = true;
 		document.querySelector<HTMLButtonElement>('tbody button')!.click();
 		expect(open).toHaveBeenCalledWith('1');
+	});
+
+	it('keeps the title readable and the full UUID available when opening the item', async () => {
+		await page.viewport(1440, 800);
+		render(GanttView);
+		const issue = page.getByRole('button', { name: new RegExp(longId) });
+		await expect.element(issue).toHaveTextContent('Scheduled item 8');
+		await expect.element(issue.getByText(longId, { exact: true })).not.toBeInTheDocument();
+		await expect.element(issue.getByText('Scheduled item 8', { exact: true })).toBeVisible();
+		await issue.click();
+		expect(open).toHaveBeenCalledWith(longId);
 	});
 
 	it('shows a start-only issue in the fallback without giving it a timeline bar', async () => {

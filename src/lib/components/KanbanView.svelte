@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { findIssueStatus, matchesIssueViewFilter } from '$lib/services/issue-view-filter';
 	import { getStores } from '$lib/state';
+	import { fallbackColor } from '$lib/ui/colors';
 	import { t } from '$lib/ui/strings';
 	import type { LoadedIssue } from '$lib/types';
 
@@ -462,15 +463,14 @@
 			ondrop={(e) => onDrop(e, col.id)}
 		>
 			<header class="lane-head">
-				<h3 data-testid="kanban-column-header">{col.name}</h3>
+				<h3 title={col.name} data-testid="kanban-column-header">{col.name}</h3>
 				<span>{colCards.length}</span>
 			</header>
 			<ul class="cards">
 				{#each colCards as li (li.issue.id)}
 					{@const isLifted = pickedUpId === li.issue.id}
-					{@const owner =
-						li.issue.fields.assignee &&
-						(ownerNames.get(li.issue.fields.assignee) || li.issue.fields.assignee)}
+					{@const assignee = li.issue.fields.assignee ?? ''}
+					{@const owner = ownerNames.get(assignee) || assignee}
 					<li class="card" class:lifted={isLifted} class:dragging={draggedId === li.issue.id}>
 						<button
 							type="button"
@@ -496,7 +496,11 @@
 						>
 							<span class="card-meta"
 								><span class="identifier">#{li.issue.id}</span>
-								{#if owner}<span class="avatar" title={owner}>{initials(owner)}</span>{/if}
+								{#if owner}
+									<span class="avatar" title={owner} style:--owner-color={fallbackColor(assignee)}>
+										{initials(owner)}
+									</span>
+								{/if}
 							</span>
 							<span class="card-title">{li.issue.fields.title}</span>
 						</button>
@@ -620,7 +624,17 @@
 		min-width: 0;
 		max-width: 100%;
 		overflow: auto;
-		padding: 0.75rem clamp(0.75rem, 2vw, 1.75rem) 1.5rem;
+		padding: 0.75rem 1rem 1.5rem;
+	}
+	@media (width >= 40rem) {
+		.board {
+			padding-inline: 1.5rem;
+		}
+	}
+	@media (width >= 64rem) {
+		.board {
+			padding-inline: 2.5rem;
+		}
 	}
 	.lanes {
 		display: grid;
@@ -655,18 +669,14 @@
 		font-size: 0.94rem;
 	}
 	.lane-head h3 {
+		min-width: 0;
+		overflow: hidden;
 		font-weight: 650;
-		overflow-wrap: anywhere;
-	}
-	.lane-head > span,
-	.avatar {
-		background: color-mix(in srgb, var(--accent) 20%, var(--color-surface));
-		color: var(--color-foreground);
-		border-radius: 999px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.lane-head > span {
-		font-size: 0.75rem;
-		padding: 0.05rem 0.45rem;
+		color: var(--muted-foreground);
 		font-variant-numeric: tabular-nums;
 	}
 	.cards {
@@ -717,6 +727,10 @@
 		white-space: nowrap;
 	}
 	.avatar {
+		flex: none;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--owner-color) 55%, black);
+		color: white;
 		font-size: 0.66rem;
 		min-width: 1.4rem;
 		height: 1.4rem;
