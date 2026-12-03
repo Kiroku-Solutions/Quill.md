@@ -176,9 +176,9 @@
 	});
 </script>
 
-<div class="flex h-full min-h-0 flex-col gap-6 p-6 md:flex-row">
+<div class="flex h-full min-h-0 min-w-0 flex-col gap-4 p-4 sm:p-6 lg:flex-row lg:gap-6">
 	<!-- Left Sidebar: Lists -->
-	<div class="flex w-full shrink-0 flex-col gap-4 overflow-y-auto pr-2 md:w-64">
+	<div class="flex w-full min-w-0 shrink-0 flex-col gap-4 overflow-y-auto lg:w-64 lg:pr-2">
 		<div class="flex items-center justify-between border-b border-border pb-3">
 			<h3 class="text-xs font-bold tracking-wider text-muted-foreground uppercase">
 				{t('leftrail.view.todo', { default: 'To-Do List' })}
@@ -186,7 +186,7 @@
 			<div class="flex items-center gap-2">
 				{#if todo.lists.length > 0}
 					<button
-						class="text-primary hover:text-primary/80"
+						class="grid size-11 place-items-center rounded-md text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
 						title={t('common.exportAll', { default: 'Export All' }) ?? 'Export All'}
 						onclick={exportAll}
 					>
@@ -195,7 +195,7 @@
 				{/if}
 				{#if !isReadOnly}
 					<button
-						class="text-primary hover:text-primary/80"
+						class="grid size-11 place-items-center rounded-md text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
 						title={t('todo.newList', { default: 'New List' })}
 						onclick={createList}
 					>
@@ -207,7 +207,7 @@
 		<div class="flex flex-col gap-1">
 			{#each todo.lists as list (list.id)}
 				<button
-					class="hover:bg-surface-dark flex items-center gap-2 rounded-md p-2 text-sm transition-colors {todo.activeListId ===
+					class="hover:bg-surface-dark flex min-h-11 min-w-0 items-center gap-2 rounded-md p-2 text-sm transition-colors lg:min-h-9 {todo.activeListId ===
 					list.id
 						? 'bg-primary/10 font-bold text-primary'
 						: 'text-foreground'}"
@@ -226,18 +226,20 @@
 	</div>
 
 	<!-- Right Workspace: Editor / Preview -->
-	<div class="flex flex-1 flex-col gap-4 overflow-y-auto border-border pl-2 md:border-l md:pl-6">
+	<div class="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto border-border lg:border-l lg:pl-6">
 		{#if todo.activeListId}
-			<div class="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5">
+			<div
+				class="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-3 sm:p-5"
+			>
 				<div class="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
 					<h2
-						class="flex items-center gap-3 truncate font-display text-xl font-bold text-foreground"
+						class="min-w-0 font-display text-xl font-bold [overflow-wrap:anywhere] text-foreground"
 					>
 						{todo.lists.find((l) => l.id === todo.activeListId)?.name || todo.activeListId}
 					</h2>
-					<div class="flex items-center gap-3">
+					<div class="flex min-w-0 flex-wrap items-center gap-2">
 						<button
-							class="p-2 text-muted-foreground transition-colors hover:text-primary"
+							class="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
 							title={t('common.export', { default: 'Export' }) ?? 'Export'}
 							onclick={exportCurrent}
 						>
@@ -245,7 +247,8 @@
 						</button>
 						<div class="flex rounded-md border border-border bg-background p-1 text-sm">
 							<button
-								class="rounded-sm px-3 py-1 transition-colors {activeTab === 'write'
+								class="min-h-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 {activeTab ===
+								'write'
 									? 'bg-surface font-medium text-foreground shadow-sm'
 									: 'text-muted-foreground hover:text-foreground'}"
 								onclick={() => (activeTab = 'write')}
@@ -253,7 +256,8 @@
 								{t('editor.tabs.write', { default: 'Write' })}
 							</button>
 							<button
-								class="rounded-sm px-3 py-1 transition-colors {activeTab === 'preview'
+								class="min-h-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 {activeTab ===
+								'preview'
 									? 'bg-surface font-medium text-foreground shadow-sm'
 									: 'text-muted-foreground hover:text-foreground'}"
 								onclick={() => (activeTab = 'preview')}

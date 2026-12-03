@@ -79,6 +79,12 @@ export default defineConfig({
 			'@lucide/svelte/icons/lock',
 			'@lucide/svelte/icons/pencil-line',
 			'@lucide/svelte/icons/x',
+			// Workspace view navigation and assignee avatars.
+			'@lucide/svelte/icons/chevron-left',
+			'@lucide/svelte/icons/chevron-right',
+			'@lucide/svelte/icons/minus',
+			'@lucide/svelte/icons/plus',
+			'@lucide/svelte/icons/user-round',
 			// 6E: NewIssueModal type-picker icon table + the new
 			// toolbar/modal surfaces.
 			'@lucide/svelte/icons/bug',

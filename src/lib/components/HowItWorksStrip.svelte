@@ -25,16 +25,11 @@
 	aria-labelledby="how-it-works-title"
 	class="flex flex-col gap-3"
 >
-	<h2
-		id="how-it-works-title"
-		class="text-center text-[11px] font-bold tracking-widest text-muted-foreground uppercase"
-	>
+	<h2 id="how-it-works-title" class="text-sm font-semibold text-foreground">
 		{t('home.howItWorks.title')}
 	</h2>
-	<ol class="grid grid-cols-1 gap-6 md:grid-cols-3" role="list">
-		<li
-			class="flex flex-col gap-3 rounded-xl border border-border bg-background p-6 shadow-sm transition-shadow duration-[var(--motion-base)] hover:shadow-[var(--shadow-soft)]"
-		>
+	<ol class="grid grid-cols-1 gap-4 border-t border-border pt-4 md:grid-cols-3" role="list">
+		<li class="flex flex-col gap-1.5">
 			<div class="w-fit rounded-lg bg-primary/10 p-2 text-primary">
 				<FolderPlus class="h-5 w-5" aria-hidden="true" />
 			</div>
@@ -45,9 +40,7 @@
 				{t('home.howItWorks.pickFolder.body')}
 			</p>
 		</li>
-		<li
-			class="flex flex-col gap-3 rounded-xl border border-border bg-background p-6 shadow-sm transition-shadow duration-[var(--motion-base)] hover:shadow-[var(--shadow-soft)]"
-		>
+		<li class="flex flex-col gap-1.5">
 			<div class="w-fit rounded-lg bg-primary/10 p-2 text-primary">
 				<LayoutList class="h-5 w-5" aria-hidden="true" />
 			</div>
@@ -56,9 +49,7 @@
 				{t('home.howItWorks.browse.body')}
 			</p>
 		</li>
-		<li
-			class="flex flex-col gap-3 rounded-xl border border-border bg-background p-6 shadow-sm transition-shadow duration-[var(--motion-base)] hover:shadow-[var(--shadow-soft)]"
-		>
+		<li class="flex flex-col gap-1.5">
 			<div class="w-fit rounded-lg bg-primary/10 p-2 text-primary">
 				<PencilLine class="h-5 w-5" aria-hidden="true" />
 			</div>

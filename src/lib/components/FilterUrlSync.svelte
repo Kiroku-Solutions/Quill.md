@@ -15,7 +15,6 @@
 	const DEBOUNCE_MS = 100;
 
 	let timer: ReturnType<typeof setTimeout> | null = null;
-	let lastSerialized = '';
 	let lastFilterJson = '';
 	// The $effect runs once on mount to register its dependencies; we
 	// must NOT write to the URL on that initial run (would overwrite the
@@ -23,15 +22,20 @@
 	// every change as a user-driven filter mutation and debounce-write.
 	let isFirstRun = true;
 
-	function syncFromUrl(): void {
+	function syncFromUrl(includeEmpty = false): void {
+		if (timer !== null) {
+			clearTimeout(timer);
+			timer = null;
+		}
 		const params = new URLSearchParams(window.location.search);
-		if ([...params.entries()].length === 0) return;
+		if (!includeEmpty && params.size === 0) return;
 		filter.parse(params);
+		lastFilterJson = JSON.stringify(filter.filter);
 	}
 
 	onMount(() => {
 		syncFromUrl();
-		const onPopState = (): void => syncFromUrl();
+		const onPopState = (): void => syncFromUrl(true);
 		window.addEventListener('popstate', onPopState);
 		return () => {
 			window.removeEventListener('popstate', onPopState);
@@ -60,10 +64,11 @@
 		if (timer !== null) clearTimeout(timer);
 		timer = setTimeout(() => {
 			timer = null;
-			const next = '?' + filter.serialize().toString();
-			if (next === lastSerialized || next === '?') return;
-			lastSerialized = next;
-			history.replaceState(null, '', next);
+			const query = filter.serialize().toString();
+			const nextSearch = query ? `?${query}` : '';
+			if (nextSearch === window.location.search) return;
+			const next = (nextSearch || window.location.pathname) + window.location.hash;
+			history.replaceState(history.state, '', next);
 		}, DEBOUNCE_MS);
 	});
 </script>

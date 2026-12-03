@@ -25,6 +25,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
+import { SvelteMap } from 'svelte/reactivity';
 import KanbanDndHarness from './KanbanDndHarness.svelte';
 import type { StoreGraph } from '../../src/lib/state/context';
 import type { Config, Issue, LoadedIssue } from '../../src/lib/types';
@@ -110,7 +111,7 @@ function buildStub(issues: readonly Issue[], mode: 'local' | 'remote'): StoreGra
 		issue: iss,
 		sourcePath: `.quill.md/issues/${String(iss.id).padStart(4, '0')}-${iss.fields.title.toLowerCase()}.md`
 	}));
-	const byId = new Map<string, LoadedIssue>(loaded.map((li) => [li.issue.id, li]));
+	const byId = new SvelteMap<string, LoadedIssue>(loaded.map((li) => [li.issue.id, li]));
 	const byStatus = new Map<string, LoadedIssue[]>();
 	for (const li of loaded) {
 		const bucket = byStatus.get(li.issue.fields.status);
@@ -197,7 +198,9 @@ function buildStub(issues: readonly Issue[], mode: 'local' | 'remote'): StoreGra
 				const li = byId.get(id);
 				if (li) {
 					// Mirror the store's behaviour: update in memory.
-					(li.issue as unknown as Record<string, unknown>)['status'] = patch['status'];
+					const fields = { ...li.issue.fields, ...(patch.fields as Partial<Issue['fields']>) };
+					const updated = { ...li, issue: { ...li.issue, fields } };
+					byId.set(id, updated);
 					// Drop & rebuild the byStatus index so a re-render
 					// reflects the new column.
 					for (const [k, v] of byStatus) {
@@ -206,9 +209,9 @@ function buildStub(issues: readonly Issue[], mode: 'local' | 'remote'): StoreGra
 							v.filter((x) => x.issue.id !== id)
 						);
 					}
-					const bucket = byStatus.get(li.issue.fields.status);
-					if (bucket) bucket.push(li);
-					else byStatus.set(li.issue.fields.status, [li]);
+					const bucket = byStatus.get(fields.status);
+					if (bucket) bucket.push(updated);
+					else byStatus.set(fields.status, [updated]);
 				}
 			},
 			save: () => Promise.resolve(),
@@ -445,7 +448,7 @@ describe('KanbanView — keyboard parity (NFR-4)', () => {
 
 		expect(firstCard?.getAttribute('data-lifted')).toBe('false');
 		const live = document.querySelector<HTMLElement>('[data-testid="kanban-live"]');
-		expect(live?.textContent ?? '').toMatch(/Dropped item 1 in column open/);
+		expect(live?.textContent ?? '').toMatch(/Dropped item 1 in column Open/);
 		// No cross-column move → no store update.
 		expect(updateCalls).toEqual([]);
 	});
@@ -472,9 +475,16 @@ describe('KanbanView — keyboard parity (NFR-4)', () => {
 		expect(updateCalls[0]).toEqual({ id: '1', patch: { fields: { status: 'in_progress' } } });
 
 		// The lifted flag is cleared on the implicit drop.
-		expect(firstCard?.getAttribute('data-lifted')).toBe('false');
+		await expect
+			.element(
+				page
+					.getByRole('group', { name: 'In Progress' })
+					.getByTestId('kanban-card')
+					.filter({ hasText: 'First issue' })
+			)
+			.toHaveAttribute('data-lifted', 'false');
 		const live = document.querySelector<HTMLElement>('[data-testid="kanban-live"]');
-		expect(live?.textContent ?? '').toMatch(/Dropped item 1 in column in_progress/);
+		expect(live?.textContent ?? '').toMatch(/Dropped item 1 in column In Progress/);
 	});
 
 	it('cancels a pickup on Escape and announces the cancellation', async () => {
@@ -555,5 +565,140 @@ describe('KanbanView — keyboard parity (NFR-4)', () => {
 		// move onto card 2 (the next card in the destination column).
 		await userEvent.keyboard('{F2}');
 		expect(openCalls).toEqual([{ id: '2' }]);
+	});
+});
+
+describe('configured status names', () => {
+	it('places all 21 name-based issues in the configured columns', () => {
+		activeStub = buildStub(
+			Array.from({ length: 21 }, (_, i) =>
+				makeIssue(String(i), CONFIG.statuses[i % 3].name, 'Scrum issue')
+			),
+			'local'
+		);
+		render(KanbanDndHarness);
+		expect(page.getByTestId('kanban-card').elements()).toHaveLength(21);
+		expect(
+			page
+				.getByTestId('kanban-column-header')
+				.elements()
+				.map((el) => el.textContent?.trim())
+		).toEqual(['Open', 'In Progress', 'Closed']);
+	});
+	it('filters by configured status ID and assignee together', () => {
+		const items = [
+			makeIssue('1', 'In Progress', 'Keep'),
+			makeIssue('2', 'in_progress', 'Wrong owner'),
+			makeIssue('3', 'open', 'Wrong column')
+		];
+		items[0].fields.assignee = items[2].fields.assignee = 'ana';
+		activeStub = buildStub(items, 'local');
+		Object.assign(activeStub.filter.filter, { status: 'in_progress', assignee: 'ana' });
+		render(KanbanDndHarness);
+		expect(
+			page
+				.getByTestId('kanban-card')
+				.elements()
+				.map((el) => el.getAttribute('data-card-id'))
+		).toEqual(['1']);
+	});
+});
+
+describe('Kanban layout and navigation', () => {
+	it('keeps a UUID card within its lane and describes the actual assignment', async () => {
+		const id = '78096126-aded-4762-a4f1-3adc6f4763a1';
+		const issue = makeIssue(id, 'open', 'Sprint 10');
+		issue.fields.assignee = 'ana';
+		activeStub = buildStub([issue, makeIssue('2', 'in_progress', 'Unowned task')], 'local');
+		render(KanbanDndHarness);
+		const card = page.getByRole('button', { name: new RegExp(id + '.*Assignee: ana') });
+		await expect.element(card.getByText('#78096126…')).toBeVisible();
+		const lane = page.getByRole('group', { name: 'Open', exact: true }).element();
+		expect(card.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+			lane.getBoundingClientRect().right
+		);
+		await expect
+			.element(page.getByRole('button', { name: /Unowned task.*Unassigned/ }))
+			.toBeVisible();
+	});
+
+	it('scrolls to columns beyond the viewport and changes density', async () => {
+		await page.viewport(390, 800);
+		activeStub = buildStub([makeIssue('1', 'open', 'First task')], 'local');
+		render(KanbanDndHarness);
+		const board = page.getByRole('region', { name: 'Board columns' }).element();
+		await page.getByRole('button', { name: 'Next columns' }).click();
+		await expect.poll(() => board.scrollLeft).toBeGreaterThan(0);
+		const originalWidth = board.scrollWidth;
+		await page.getByRole('button', { name: 'Zoom in' }).click();
+		await expect.poll(() => board.scrollWidth).toBeGreaterThan(originalWidth);
+		await expect.element(page.getByText('Spacious', { exact: true })).toBeVisible();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+		await page.viewport(1440, 900);
+	});
+});
+
+describe('Kanban status controls', () => {
+	beforeEach(() => {
+		updateCalls.length = 0;
+	});
+
+	it('drops a legacy card into a configured column and saves its ID', async () => {
+		activeStub = buildStub([makeIssue('4', 'Open', 'Drag this')], 'remote');
+		const save = vi.spyOn(activeStub.issues, 'save');
+		render(KanbanDndHarness);
+		const card = page.getByTestId('kanban-card').element();
+		const destination = page.getByRole('group', { name: 'In Progress' }).element();
+		const dataTransfer = new DataTransfer();
+		card.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer }));
+		destination.dispatchEvent(
+			new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer })
+		);
+		destination.dispatchEvent(
+			new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer })
+		);
+		expect(updateCalls).toEqual([{ id: '4', patch: { fields: { status: 'in_progress' } } }]);
+		expect(save).toHaveBeenCalledWith('4');
+		await expect
+			.element(page.getByRole('group', { name: 'In Progress' }).getByTestId('kanban-card'))
+			.toBeVisible();
+	});
+
+	it('keeps the status selector focused after a card moves', async () => {
+		activeStub = buildStub([makeIssue('4', 'Open', 'Move me')], 'local');
+		render(KanbanDndHarness);
+		const select = page.getByRole('combobox');
+		(select.element() as HTMLElement).focus();
+		await select.selectOptions('in_progress');
+		await expect
+			.element(page.getByRole('group', { name: 'In Progress' }).getByRole('combobox'))
+			.toHaveFocus();
+	});
+
+	it('requires Definition of Done confirmation before saving a status chosen without dragging', async () => {
+		activeStub = buildStub([makeIssue('4', 'Open', 'Review me')], 'local');
+		Object.assign(activeStub.config, { config: { ...CONFIG, definition_of_done: ['Reviewed'] } });
+		const save = vi.spyOn(activeStub.issues, 'save');
+		render(KanbanDndHarness);
+		await page.getByRole('combobox').selectOptions('closed');
+		expect(save).not.toHaveBeenCalled();
+		expect(page.getByRole('combobox').element()).toHaveProperty('value', 'open');
+		await expect.element(page.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+		await page.getByRole('checkbox').click();
+		await page.getByRole('button', { name: 'Confirm' }).click();
+		expect(updateCalls).toEqual([{ id: '4', patch: { fields: { status: 'closed' } } }]);
+		expect(save).toHaveBeenCalledWith('4');
+	});
+
+	it('shows legacy cards in read-only mode and prevents status changes', async () => {
+		activeStub = buildStub([makeIssue('4', 'Open', 'Read me')], 'remote');
+		Object.assign(activeStub.mode, { isReadOnly: true });
+		render(KanbanDndHarness);
+		const card = page.getByTestId('kanban-card').element() as HTMLButtonElement;
+		expect(card.draggable).toBe(false);
+		expect(page.getByRole('combobox').elements()).toHaveLength(0);
+		card.focus();
+		await userEvent.keyboard('{ArrowRight}');
+		expect(updateCalls).toEqual([]);
 	});
 });

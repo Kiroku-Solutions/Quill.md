@@ -22,6 +22,9 @@
 	import { getStores } from '$lib/state';
 	import { t } from '$lib/ui/strings';
 	import Download from '@lucide/svelte/icons/download';
+	import { findIssueStatus, matchesIssueViewFilter } from '$lib/services/issue-view-filter';
+	import AssigneeAvatar from '$lib/ui/AssigneeAvatar.svelte';
+	import { compactIssueId } from '$lib/ui/issue-id';
 
 	const { issues, filter, editor, config, ui } = getStores();
 
@@ -33,36 +36,7 @@
 
 	const sortedRows = $derived(
 		Array.from(issues.byId.values())
-			.filter((li) => {
-				const f = filter.filter;
-				if (f.statusCategory && f.statusCategory !== 'all') {
-					const cfg = config.config;
-					if (cfg) {
-						const statusDef = cfg.statuses.find((s) => s.id === li.issue.fields.status);
-						const isClosed = statusDef?.category === 'done' || statusDef?.category === 'cancelled';
-						if (f.statusCategory === 'open' && isClosed) return false;
-						if (f.statusCategory === 'closed' && !isClosed) return false;
-					}
-				}
-				if (f.status && li.issue.fields.status !== f.status) return false;
-				if (f.type && li.issue.fields.issueType !== f.type) return false;
-				if (f.sprintId) {
-					const inSprint =
-						li.issue.fields.sprintId === f.sprintId ||
-						li.issue.fields.relations.some((r) => r.id === f.sprintId);
-					if (!inSprint) return false;
-				}
-				if (f.q) {
-					const needle = f.q.toLowerCase();
-					if (
-						!li.issue.fields.title.toLowerCase().includes(needle) &&
-						!li.issue.sections.some((s) => s.markdown.toLowerCase().includes(needle))
-					) {
-						return false;
-					}
-				}
-				return true;
-			})
+			.filter((li) => matchesIssueViewFilter(li, filter.filter, config.config?.statuses))
 			.slice()
 			.sort((a, b) => {
 				const dir = sortDir === 'asc' ? 1 : -1;
@@ -77,9 +51,13 @@
 						);
 					case 'status':
 						return (
-							a.issue.fields.status.localeCompare(b.issue.fields.status, undefined, {
-								numeric: true
-							}) * dir
+							statusName(a.issue.fields.status).localeCompare(
+								statusName(b.issue.fields.status),
+								undefined,
+								{
+									numeric: true
+								}
+							) * dir
 						);
 					case 'updated_date':
 						return (
@@ -90,6 +68,10 @@
 				}
 			})
 	);
+
+	function statusName(status: string): string {
+		return findIssueStatus(config.config?.statuses, status)?.name ?? status;
+	}
 
 	const groupBy = $derived(filter.filter.groupBy ?? 'none');
 
@@ -238,33 +220,33 @@
 		}
 	}
 
-	async function focusRow(id: string): Promise<void> {
+	async function focusRow(id: string, preventScroll = false): Promise<void> {
 		await tick();
 		const el = document.querySelector<HTMLElement>(`[data-row-id="${id}"]`);
-		el?.focus();
+		el?.focus({ preventScroll });
 	}
 
 	onMount(() => {
 		if (paginatedRows.length > 0) {
-			void focusRow(paginatedRows[0].issue.id);
+			void focusRow(paginatedRows[0].issue.id, true);
 		}
 	});
 </script>
 
-<div class="px-6 py-4" data-testid="list-view">
+<div class="px-4 py-4 sm:px-6 lg:px-10" data-testid="list-view">
 	<div
-		class="mb-4 flex items-center justify-between text-[11px] font-bold tracking-widest text-muted-foreground uppercase"
+		class="mb-2 flex items-center justify-between text-xs text-muted-foreground"
+		class:sr-only={filteredCount === total}
 	>
 		<span data-testid="list-view-count">
 			{t('list.countPill', { filtered: filteredCount, total: total })}
 		</span>
-		<span>{t('list.sortLabel', { key: sortKey, dir: sortDir })}</span>
 	</div>
 
-	<div class="overflow-x-auto rounded-xl border border-border bg-background shadow-sm">
+	<div class="overflow-x-auto rounded-xl border border-border bg-surface">
 		<table class="w-full text-left text-sm whitespace-nowrap">
 			<thead
-				class="border-b border-border bg-surface text-[11px] font-bold tracking-widest text-muted-foreground uppercase"
+				class="border-b border-border bg-foreground/3 text-xs font-semibold text-muted-foreground"
 			>
 				<tr>
 					<th aria-sort={ariaSortFor('id')} class="px-4 py-3 font-semibold">
@@ -347,10 +329,14 @@
 						</tr>
 					</tbody>
 				{/if}
-				<tbody class="divide-hairline divide-y">
+				<tbody class="divide-y divide-border">
 					{#each groupRows as li (li.issue.id)}
+						{@const status = findIssueStatus(config.config?.statuses, li.issue.fields.status)}
+						{@const userId = li.issue.fields.assignee}
+						{@const userName =
+							config.config?.users?.find((user) => user.id === userId)?.name || userId}
 						<tr
-							class="cursor-pointer text-foreground transition-colors hover:bg-surface focus-visible:bg-surface focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-inset"
+							class="cursor-pointer text-foreground transition-colors duration-[var(--motion-fast)] hover:bg-muted/30 focus-visible:bg-muted/30 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-inset"
 							tabindex="0"
 							role="button"
 							data-row-id={li.issue.id}
@@ -362,10 +348,13 @@
 									paginatedRows.findIndex((r) => r.issue.id === li.issue.id)
 								)}
 						>
-							<td class="px-4 py-3 font-mono text-xs text-muted-foreground"
-								>{li.issue.id.toString().padStart(4, '0')}</td
+							<td class="px-4 py-3 font-mono text-xs text-muted-foreground" title={li.issue.id}
+								>{compactIssueId(li.issue.id).padStart(4, '0')}</td
 							>
-							<td class="min-w-[20rem] truncate px-4 py-3 font-medium">{li.issue.fields.title}</td>
+							<td
+								class="min-w-44 px-4 py-2.5 font-medium [overflow-wrap:anywhere] whitespace-normal lg:min-w-56"
+								>{li.issue.fields.title}</td
+							>
 							<td class="px-4 py-3"
 								><span
 									class="rounded bg-foreground/5 px-2 py-0.5 text-[10px] font-bold tracking-widest text-muted-foreground uppercase"
@@ -374,13 +363,32 @@
 							>
 							<td class="px-4 py-3">
 								<span
-									class="rounded-full px-2 py-0.5 text-[10px] font-bold tracking-widest"
-									style="background-color: var(--status-color, var(--color-cb-muted)); color: #fff"
+									class="inline-flex max-w-52 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
+									style:background-color={status
+										? `color-mix(in srgb, ${status.color} 18%, var(--surface))`
+										: 'var(--background)'}
 								>
-									{li.issue.fields.status}
+									{#if status}<span
+											class="h-1.5 w-1.5 shrink-0 rounded-full"
+											style:background-color={status.color}
+											aria-hidden="true"
+										></span>{/if}
+									<span class="truncate" title={status?.name ?? li.issue.fields.status}
+										>{status?.name ?? li.issue.fields.status}</span
+									>
 								</span>
 							</td>
-							<td class="px-4 py-3">{li.issue.fields.assignee ?? '—'}</td>
+							<td
+								class="px-4 py-2.5"
+								aria-label={userName ? undefined : t('formFields.assigneePlaceholder')}
+							>
+								<span class="inline-flex items-center gap-2">
+									<AssigneeAvatar name={userName} identity={userId} />
+									{#if userName}
+										<span class="max-w-36 truncate" title={userName}>{userName}</span>
+									{/if}
+								</span>
+							</td>
 							<td class="px-4 py-3">
 								{#each li.issue.fields.labels as l (l)}
 									<span
@@ -389,7 +397,9 @@
 									>
 								{/each}
 							</td>
-							<td class="px-4 py-3 text-xs text-muted-foreground">{li.issue.fields.updatedDate}</td>
+							<td class="px-4 py-2.5 font-mono text-xs text-muted-foreground"
+								>{li.issue.fields.updatedDate}</td
+							>
 						</tr>
 					{/each}
 					{#if groupRows.length === 0 && (groupBy === 'none' || group.id !== 'unassigned')}
@@ -407,7 +417,7 @@
 	{#if totalPages > 1}
 		<div class="mt-4 flex items-center justify-between text-sm">
 			<span class="text-muted-foreground">
-				Page {currentPage} of {totalPages}
+				{t('list.pageCount', { page: currentPage, total: totalPages })}
 			</span>
 			<div class="flex items-center gap-2">
 				<button

@@ -3,6 +3,10 @@ import type { Translations } from './en';
 
 export const es: Translations = {
 	common: {
+		increaseZoom: 'Acercar',
+		decreaseZoom: 'Alejar',
+		remoteBranchMissing: (params: Params) =>
+			`La rama «${params.branch}» no existe. Elige una rama existente o abre el repositorio en modo edición.`,
 		save: 'Guardar',
 		discard: 'Descartar',
 		close: 'Cerrar',
@@ -108,20 +112,32 @@ export const es: Translations = {
 	home: {
 		heroTitle: 'quill.md',
 		heroSubtitle: 'La gestión que viaja con tu repositorio',
+		chooseModeTitle: 'Abre una carpeta o un repositorio Git',
 		chooseModeAria: 'Elige un modo',
 		openLocalTitle: 'Abrir una carpeta local',
 		openLocalBody:
-			'Elige una carpeta en tu máquina para editar elementos guardados en .quill.md/. Requiere un navegador basado en Chromium.',
+			'Elige una carpeta de este equipo para ver y editar tus incidencias en Markdown.',
+		localPrivacy: 'Tus archivos se quedan en este equipo',
 		openLocalButton: 'Abrir carpeta local',
-		openRemoteTitle: 'Explorar un repositorio remoto',
+		openRemoteTitle: 'Abrir un repositorio remoto',
 		openRemoteBody:
-			'Edita elementos almacenados en cualquier proveedor de Git. Cada guardado se materializa como un commit en la rama `quill-md`.',
-		openRemoteButton: 'Abrir remoto',
+			'Consulta incidencias en GitHub o GitLab. En modo edición, cada guardado crea un commit en la rama elegida.',
+		openRemoteButton: 'Abrir repositorio',
+		remoteUrlLabel: 'URL del repositorio',
 		remoteUrlPlaceholder: 'https://github.com/owner/repo',
-		remoteBranchPlaceholder: 'main',
-		remotePatLabel: 'Personal Access Token (opcional para repos públicos)',
-		remotePatPlaceholder: 'ghp_…',
-		remotePatHelp: 'Guardado en memoria solo durante la sesión — nunca en disco, nunca en URLs.',
+		remoteBranchLabel: 'Rama',
+		remoteBranchPlaceholder: 'quill-md',
+		remoteOptions: 'Rama y token',
+		checkingRemote: 'Comprobando acceso al repositorio…',
+		remoteUnsupported: 'Introduce la URL de un repositorio de un proveedor Git compatible.',
+		remoteInvalid: 'Introduce la URL completa del repositorio, con su propietario o grupo.',
+		remotePatLabel: 'Token de acceso personal',
+		remotePatPlaceholder: 'Pega tu token',
+		remotePatHelp:
+			'Obligatorio para este modo de acceso. Se guarda durante la sesión de esta pestaña.',
+		remoteOptionalPatHelp: 'Opcional para repositorios públicos en modo solo lectura.',
+		remoteUninitialized:
+			'Este repositorio aún no tiene configuración de Quill.md. Ábrelo en modo edición con un token para configurarlo.',
 		remotePatOptional: 'Repositorio público detectado. El PAT es opcional (modo solo lectura).',
 		remotePatWarning:
 			'Sin un Token, la carga es considerablemente más lenta debido a los límites de la API. Añade un PAT para velocidades instantáneas.',
@@ -131,6 +147,7 @@ export const es: Translations = {
 		restoreSessionTitle: (params: Params) => `Restaurar Sesión: Dar permiso a ${params.folder}`,
 		restoreSessionBody:
 			'El navegador perdió los permisos locales al recargar. Haz clic aquí para reconectar.',
+		restoreSessionAction: 'Restaurar acceso',
 		fsaUnavailable:
 			'Tu navegador no soporta la File System Access API. Usa Chrome, Edge, Brave, Arc, Opera, o Vivaldi para el Modo de Edición Local.',
 
@@ -143,21 +160,22 @@ export const es: Translations = {
 		howItWorks: {
 			title: 'Cómo funciona',
 			pickFolder: {
-				title: '1. Selecciona un Directorio Local',
-				body: 'Aprovecha la File System Access API para montar un repositorio local. Según las mejores prácticas de seguridad, el 100% de tus datos permanece estrictamente en tu máquina local sin exfiltración de datos.'
+				title: 'Abre tu espacio de trabajo',
+				body: 'Elige una carpeta local o conecta un repositorio Git.'
 			},
 			browse: {
-				title: '2. Analiza los Datos del Repositorio',
-				body: 'Visualiza problemas a través de interfaces Kanban, Gantt y Lista. Estudios de la industria demuestran que el seguimiento estructurado nativo de Git aumenta la eficiencia de resolución en hasta un 37%.'
+				title: 'Mira el trabajo en contexto',
+				body: 'Cambia entre Lista, Kanban y Gantt según la tarea.'
 			},
 			edit: {
-				title: '3. Commits Inmutables en Markdown',
-				body: 'Todas las mutaciones se persisten directamente en el disco como archivos Markdown estándar. Esta arquitectura descentralizada asegura cero vendor lock-in y 100% de integridad criptográfica del historial de tu proyecto.'
+				title: 'Conserva tu Markdown',
+				body: 'Las incidencias se guardan en Markdown junto a tu código.'
 			}
 		}
 	},
 
 	editToolbar: {
+		actions: 'Acciones',
 		newIssue: '+ Nuevo',
 		importIssue: 'Importar .md',
 		importIssueFailed: (params: Params) => `Error al importar: ${params.msg}`,
@@ -236,11 +254,16 @@ export const es: Translations = {
 			preview: 'Vista previa'
 		},
 		closeAria: 'Cerrar editor',
+		titleAria: 'Título del elemento',
+		status: 'Estado',
+		assignee: 'Asignado a',
 		sectionsAria: 'Secciones',
 		noSectionsEdit: 'No hay secciones para editar.',
 		noSectionsPreview: 'No hay secciones para previsualizar.',
 		deleteTooltip: 'Mover a la papelera',
 		unsaved: 'Cambios sin guardar',
+		sharedUnsaved: 'Borrador compartido · Sin guardar',
+		leaveSharedDraft: 'Salir del borrador compartido',
 		remoteUnsavedEditsWarning:
 			'Otro usuario tiene cambios sin guardar en este elemento. Sus cambios se incluirán cuando cualquiera de los dos guarde.',
 		footerClose: 'Cerrar'
@@ -314,6 +337,7 @@ export const es: Translations = {
 	},
 
 	list: {
+		pageCount: (params: Params) => `Página ${params.page} de ${params.total}`,
 		countPill: (params: Params) =>
 			`${params.filtered} de ${params.total} elemento${params.total === 1 ? '' : 's'}`,
 		sortLabel: (params: Params) => `Ordenar: ${params.key} (${params.dir})`,
@@ -331,7 +355,14 @@ export const es: Translations = {
 	},
 
 	kanban: {
-		cardAria: (params: Params) => `Elemento ${params.id}: ${params.title} en columna ${params.col}`,
+		cardAria: (params: Params) =>
+			`Elemento ${params.id}: ${params.title} en columna ${params.col}. Asignado a: ${params.owner}`,
+		columnNavigation: 'Columnas del tablero',
+		columnCount: (params: Params) => `${params.n} ${params.n === 1 ? 'columna' : 'columnas'}`,
+		previousColumns: 'Columnas anteriores',
+		nextColumns: 'Columnas siguientes',
+		density: 'Densidad del tablero',
+		densityOptions: { compact: 'Compacta', standard: 'Normal', roomy: 'Amplia' },
 		pickedUp: (params: Params) =>
 			`Elemento ${params.id} recogido. Usa las flechas para mover, Espacio o Enter para soltar, Escape para cancelar.`,
 		dropped: (params: Params) => `Elemento ${params.id} soltado en columna ${params.col}`,
@@ -343,8 +374,15 @@ export const es: Translations = {
 	},
 
 	gantt: {
+		navigation: 'Navegación de fechas',
+		previous: 'Fechas anteriores',
+		next: 'Fechas siguientes',
+		zoom: 'Zoom de la línea de tiempo',
+		fit: 'Ajustar al rango',
+		today: 'Hoy',
 		emptyTitle: 'Aún no hay elementos programados',
-		emptyBody: 'Añade fechas de inicio y fin a los elementos en el Editor para verlos en el Gantt.',
+		emptyBody:
+			'La línea de tiempo muestra elementos con fecha de inicio y fecha de fin o duración.',
 		ariaLabel: 'Línea de tiempo Gantt',
 		roleDescription: 'línea de tiempo gantt',
 		barAria: (params: Params) => `Elemento ${params.id}: ${params.title}`,
@@ -352,8 +390,7 @@ export const es: Translations = {
 			`Estado ${params.status}, tipo ${params.type}, grupo ${params.group}. ` +
 			`Inicia ${params.start ?? 'desconocido'}, ` +
 			(params.end ? `termina ${params.end}.` : `duración ${params.duration ?? '?'} días.`),
-		truncation: '…',
-		fallbackSummary: 'Respaldo textual (accesibilidad NFR-4)',
+		fallbackSummary: 'Tabla de planificación',
 		fallbackEmpty: 'No hay elementos que coincidan con el filtro actual.',
 		fallbackNotScheduled: 'No programado',
 		fallbackHeaders: {
@@ -369,20 +406,36 @@ export const es: Translations = {
 	},
 
 	filter: {
+		assigneeLabel: 'Asignado a',
+		moreFilters: 'Filtros',
+		allStatuses: 'Cualquier estado',
+		allTypes: 'Cualquier tipo',
+		anyone: 'Cualquier persona',
+		allSprints: 'Cualquier sprint',
+		sprintLabel: 'Sprint',
+		labelLabel: 'Etiqueta',
+		createdLabel: 'Creación',
+		updatedLabel: 'Actualización',
+		activeLabel: 'Filtros aplicados',
+		help: 'Afina los resultados. Los cambios se aplican al instante.',
+		chip: (params: Params) => `${params.label}: ${params.value}`,
+		dateChip: (params: Params) => `${params.label}: ${params.from} – ${params.to}`,
+		remove: (params: Params) => `Quitar filtro: ${params.name}`,
 		searchLabel: 'Buscar',
-		searchPlaceholder: 'título o cuerpo de sección…',
+		searchPlaceholder: 'Buscar por título, contenido o ID…',
+		graphSearchPlaceholder: 'Buscar por título o contenido…',
 		statusLabel: 'Estado',
-		statusCategoryLabel: 'Etapa',
-		statusCategoryOpen: 'Abiertos',
-		statusCategoryClosed: 'Cerrados',
+		statusCategoryLabel: 'Finalización',
+		statusCategoryOpen: 'Sin finalizar',
+		statusCategoryClosed: 'Finalizados o cancelados',
 		typeLabel: 'Tipo',
 		typePlaceholder: 'bug, tarea…',
-		clearButton: 'Limpiar',
+		clearButton: 'Limpiar filtros',
 		sprintPlaceholder: 'ej. Sprint-1',
-		viewLevel: 'Nivel de Vista (Agrupar Por)',
-		flat: 'Plano (Bajo Nivel)',
-		groupBySprint: 'Agrupar por Sprint',
-		groupByEpic: 'Agrupar por Epic'
+		viewLevel: 'Agrupar por',
+		flat: 'Sin agrupar',
+		groupBySprint: 'Sprint',
+		groupByEpic: 'Épica'
 	},
 
 	theme: {
@@ -425,6 +478,12 @@ export const es: Translations = {
 		selectFrameworkAria: (params: Params) => `Seleccionar framework ${params.name}`,
 		frameworkIncludes: (params: Params) =>
 			`Incluye ${params.templates} plantillas · ${params.statuses} estados`,
+		presetCount: (params: Params) => `${params.n} opciones disponibles`,
+		previewTitle: 'Vista previa del marco',
+		aboutPreset: 'Acerca de este marco',
+		previewEmpty: 'Elige un marco para ver qué estados y tipos de incidencia se instalarán.',
+		previewStatuses: 'Estados',
+		previewTypes: 'Tipos de incidencia',
 		recommended: 'Recomendado'
 	},
 	sprint: {

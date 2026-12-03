@@ -1,6 +1,25 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+import { Server } from '@hocuspocus/server';
+import { parseIssueFile } from '../../src/lib/services/parser';
+import { serializeIssue } from '../../src/lib/services/serializer';
 
-const mockFSAScript = `
+const issueFile = '42-redirect-after-sign-in.md';
+const issueText = `---
+id: "42"
+issue_type: bug
+status: open
+title: Redirect after sign-in
+author: jane
+assignee: jane
+creation_date: 2024-01-01
+updated_date: 2024-01-01
+---
+<!-- [SECTION_START: Acceptance criteria] -->
+Return to the previous page.
+<!-- [SECTION_END: Acceptance criteria] -->`;
+
+const mockFSAScript = (serverUrl: string, name: string, markdown: string) => `
+	localStorage.setItem('quill.md.collabName', ${JSON.stringify(name)});
 	const originalPut = IDBObjectStore.prototype.put;
 	IDBObjectStore.prototype.put = function(value, key) {
 		if (value && typeof value === 'object' && value.handle && value.handle.kind === 'directory') {
@@ -30,28 +49,31 @@ const mockFSAScript = `
 				'config.json': JSON.stringify({
 					product_goal: '',
 					definition_of_done: [],
-					default_status: 'Open',
-					statuses: [{ id: 'Open', name: 'Open', color: '#000000', category: 'todo' }],
+					default_status: 'open',
+					statuses: [
+						{ id: 'open', name: 'Open', color: '#64748b', category: 'todo' },
+						{ id: 'in_progress', name: 'In progress', color: '#ca8a04', category: 'doing' }
+					],
 					labels: [],
-					users: [],
-					kanban: { columns: ['Open'] },
+					users: [{ id: 'jane', name: 'Jane' }, { id: 'leo', name: 'Leo' }],
+					kanban: { columns: ['open', 'in_progress'] },
 					gantt: { group_by: 'none', default_view: 'month' },
 					remote: {},
-					collab: { enabled: true, serverUrl: 'ws://localhost:1234' }
+					collaboration: { enabled: true, server_url: ${JSON.stringify(serverUrl)} }
 				}),
 				'templates': {
-					'Bug.json': JSON.stringify({
-						id: 'Bug',
+					'bug.json': JSON.stringify({
+						id: 'bug',
 						name: 'Bug',
 						icon: 'bug',
 						color: '#ff0000',
-						default_status: 'Open',
-						fields: [],
-						sections: []
+						default_status: 'open',
+						fields: [{ id: 1, key: 'title', name: 'Title', type: 'text', obligatory: true }],
+						sections: [{ id: 1, key: 'acceptance_criteria', name: 'Acceptance criteria', obligatory: false }]
 					})
 				},
 				'issues': {
-					'COLLAB-1.md': '---\\nid: COLLAB-1\\nissue_type: Bug\\nstatus: Open\\ntitle: Collab Test\\nauthor: MockUser\\ncreation_date: 2024-01-01T00:00:00Z\\nupdated_date: 2024-01-01T00:00:00Z\\n---\\n<!-- [SECTION_START: Description] -->\\nInitial description\\n<!-- [SECTION_END: Description] -->'
+					'open': { ${JSON.stringify(issueFile)}: ${JSON.stringify(markdown)} }
 				}
 			}
 		};
@@ -65,6 +87,7 @@ const mockFSAScript = `
 				name,
 				queryPermission: async () => 'granted',
 				requestPermission: async () => 'granted',
+				removeEntry: async (name) => { delete obj[name]; },
 				getFileHandle: async (fileName, opts) => {
 					if (!(fileName in obj)) {
 						if (opts?.create) {
@@ -142,115 +165,117 @@ const mockFSAScript = `
 	};
 `;
 
-test('Two-tab collab: Syncs via BroadcastChannel', async ({ context }) => {
-	const pageA = await context.newPage();
-	pageA.on('console', (msg) => console.log('Page A:', msg.text()));
-	const pageB = await context.newPage();
-	pageB.on('console', (msg) => console.log('Page B:', msg.text()));
-
-	// Clear all IndexedDB databases in the context
-	await pageA.goto('http://localhost:4173/');
-	await pageA.evaluate(async () => {
-		const dbs = await indexedDB.databases();
-		for (const db of dbs) {
-			if (db.name) indexedDB.deleteDatabase(db.name);
-		}
-	});
-
-	// Page A navigates to home
-	await pageA.goto('/');
-	pageA.on('pageerror', (err) => console.log('Page A Error:', err));
-	pageB.on('pageerror', (err) => console.log('Page B Error:', err));
-
-	await pageA.addInitScript(mockFSAScript);
-	await pageB.addInitScript(mockFSAScript);
-
-	await pageA.goto('/');
-	await pageB.goto('/');
-
-	// Open the local directory in both tabs
-	await pageA.getByRole('button', { name: /Open Local Folder/i }).click();
-	await pageB.getByRole('button', { name: /Open Local Folder/i }).click();
-
-	// Wait for the UI to settle after navigation
-	await pageA.waitForURL('**/local');
-
-	// Open the issue in Tab A
-	await pageA.getByText('Collab Test').click();
-	await pageA.getByRole('tab', { name: 'Write' }).click();
-	await expect(pageA.getByTestId('codemirror-editor')).toContainText('Initial description');
-
-	// Wait for Tab A's collab room to finish its 5s initialization timeout
-	// This prevents Tab A and Tab B from concurrently seeding the document and
-	// causing a Yjs Map CRDT resolution where one Y.Text is orphaned.
-	await pageA.waitForTimeout(6000);
-
-	// Open the issue in Tab B
-	await pageB.getByText('Collab Test').click();
-	await pageB.getByRole('tab', { name: 'Write' }).click();
-	await expect(pageB.getByTestId('codemirror-editor')).toContainText('Initial description');
-
-	// In Tab A, type a new line
-	const editorA = pageA.getByTestId('codemirror-editor').getByRole('textbox');
-	await editorA.focus();
-	await editorA.press('Control+A');
-	await editorA.press('Backspace');
-	await editorA.pressSequentially('Sync Test\n');
-
-	// Tab B should automatically receive the update via BroadcastChannel
-	await expect(pageB.getByTestId('codemirror-editor').getByRole('textbox')).toContainText(
-		'Sync Test',
-		{ timeout: 10000 }
-	);
-});
-
-test('Save after collab edit: Persists Y.Doc to disk', async ({ page }) => {
-	page.on('console', (msg) => console.log('Page:', msg.text()));
-
-	// Clear all IndexedDB databases
-	await page.goto('http://localhost:4173/');
-	await page.evaluate(async () => {
-		const dbs = await indexedDB.databases();
-		for (const db of dbs) {
-			if (db.name) indexedDB.deleteDatabase(db.name);
-		}
-	});
-
-	await page.addInitScript(mockFSAScript);
+async function openIssue(page: Page, serverUrl: string, name: string): Promise<void> {
+	const { issue } = await parseIssueFile(issueText, '.quill.md/issues/open/' + issueFile);
+	await page.addInitScript(mockFSAScript(serverUrl, name, await serializeIssue(issue)));
 	await page.goto('/');
+	await page.getByRole('button', { name: 'Open local folder', exact: true }).click();
+	await page.getByText('Redirect after sign-in', { exact: true }).click();
+	await expect(page.getByTestId('editor-panel')).toBeVisible();
+}
 
-	// Open the local directory
-	await page.getByRole('button', { name: /Open Local Folder/i }).click();
-	await page.waitForURL('**/local');
+test('shows remote presence, metadata and Markdown edits across independent sessions', async ({
+	browser,
+	baseURL,
+	page: jane
+}, testInfo) => {
+	const server = new Server({ port: 0, address: '127.0.0.1', quiet: true });
+	await server.listen();
+	const url = `ws://127.0.0.1:${server.address.port}`;
+	const leo = await browser.newPage({ baseURL });
 
-	// Open the issue
-	await page.getByText('Collab Test').click();
-	await page.getByRole('tab', { name: 'Write' }).click();
-	await expect(page.getByTestId('codemirror-editor')).toContainText('Initial description');
+	try {
+		await openIssue(jane, url, 'Jane');
+		await expect.poll(() => server.hocuspocus.documents.size).toBe(1);
+		await expect
+			.poll(() => {
+				const [doc] = server.hocuspocus.documents.values();
+				return doc?.getMap('meta').get('id');
+			})
+			.toBe('42');
+		await openIssue(leo, url, 'Leo');
 
-	// Type in the editor
-	const editor = page.getByTestId('codemirror-editor').getByRole('textbox');
-	await editor.focus();
-	await editor.press('Control+A');
-	await editor.press('Backspace');
-	await editor.pressSequentially('New collab content\n');
+		const janePanel = jane.getByTestId('editor-panel');
+		const leoPanel = leo.getByTestId('editor-panel');
+		await expect(janePanel.getByTestId('presence-bar').getByTitle('Leo')).toBeVisible();
+		await expect(leoPanel.getByTestId('presence-bar').getByTitle('Jane')).toBeVisible();
+		await expect(janePanel.getByTestId('editor-panel-discard')).toHaveCount(0);
 
-	// Wait a moment for debouncing or state updates if any (though y-codemirror is synchronous to Y.Doc)
-	await page.waitForTimeout(100);
+		await leoPanel.getByRole('tab', { name: 'Write' }).click();
+		const status = janePanel.getByRole('combobox', { name: 'Status' });
+		await status.focus();
+		await expect(leoPanel.getByTestId('editor-status').getByTitle('Jane')).toBeVisible();
+		await status.selectOption('in_progress');
+		await expect(leoPanel.getByRole('combobox', { name: 'Status' })).toHaveValue('in_progress');
+		if (process.env.QUILL_CAPTURE_COLLAB === '1') {
+			await leoPanel.screenshot({ path: testInfo.outputPath('collab-field-focus.png') });
+		}
 
-	// Click Save
-	await page.getByRole('button', { name: 'Save' }).click();
+		const assignee = janePanel.getByRole('combobox', { name: 'Assignee' });
+		await assignee.focus();
+		await expect(leoPanel.getByTestId('editor-status').getByTitle('Jane')).toHaveCount(0);
+		await expect(leoPanel.getByTestId('editor-assignee').getByTitle('Jane')).toBeVisible();
+		await assignee.selectOption('leo');
+		await expect(leoPanel.getByRole('combobox', { name: 'Assignee' })).toHaveValue('leo');
 
-	// Ensure the save button goes back to idle/disabled or is no longer dirty
-	// Since we mock the save, it should succeed quickly. Wait for isDirty to clear if indicated by UI.
-	// Or just wait a little bit for the write to finish
-	await page.waitForTimeout(300);
+		await janePanel.getByRole('tab', { name: 'Write' }).click();
+		await expect(leoPanel.getByTestId('editor-assignee').getByTitle('Jane')).toHaveCount(0);
+		const janeText = janePanel.getByTestId('codemirror-editor').getByRole('textbox');
+		const leoText = leoPanel.getByTestId('codemirror-editor').getByRole('textbox');
+		await expect(janeText).toContainText('Return to the previous page.');
+		await expect(leoText).toContainText('Return to the previous page.');
 
-	// Read the mock file system to verify what was saved
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	const mockTree = await page.evaluate(() => (window as any).__MOCK_FSA_TREE);
-	console.log('Mock tree:', JSON.stringify(mockTree, null, 2));
-	const savedContent = mockTree['.quill.md']?.['issues']?.['open']?.['COLLAB-1-collab-test.md'];
+		await leoText.press('Control+End');
+		await leoText.press('Enter');
+		await leoText.pressSequentially('- Preserve the current filters.');
+		await expect(janeText).toContainText('Preserve the current filters.');
+		const caret = janePanel.locator('.cm-ySelectionInfo', { hasText: 'Leo' });
+		await expect(caret).toBeVisible();
+		await expect(caret).toHaveCSS('opacity', '1');
+		if (process.env.QUILL_CAPTURE_COLLAB === '1') {
+			await janePanel.screenshot({ path: testInfo.outputPath('collab-desktop.png') });
+			await jane.getByRole('button', { name: 'Switch to dark theme' }).press('Enter');
+			await jane.setViewportSize({ width: 390, height: 844 });
+			await expect(jane.locator('html')).toHaveClass(/\bdark\b/);
+			await expect(janePanel.getByTestId('editor-panel-footer-close')).toBeHidden();
+			await janePanel.screenshot({ path: testInfo.outputPath('collab-mobile.png') });
+		}
 
-	expect(savedContent).toContain('New collab content');
+		await janePanel.getByRole('tab', { name: 'Preview' }).click();
+		await expect(janePanel.getByText('Preserve the current filters.')).toBeVisible();
+		await expect(leoPanel.getByTestId('editor-panel-close')).toHaveAccessibleName(
+			'Leave shared draft'
+		);
+		await leoPanel.getByTestId('editor-panel-close').click();
+		await expect(leoPanel).toHaveCount(0);
+		await expect(janePanel.getByText('Preserve the current filters.')).toBeVisible();
+		await leo.getByText('Redirect after sign-in', { exact: true }).click();
+		await expect(janePanel.getByTestId('presence-bar').getByTitle('Leo')).toBeVisible();
+
+		const save = janePanel.getByTestId('editor-panel-save');
+		await expect(save).toBeEnabled();
+		await save.click();
+		await expect(save).toBeDisabled();
+		await expect(janePanel.getByTestId('presence-bar').getByTitle('Leo')).toBeVisible();
+		const saved = await jane.evaluate(() => {
+			const mock = window as Window & {
+				__MOCK_FSA_TREE?: { '.quill.md': { issues: Record<string, unknown> } };
+			};
+			return JSON.stringify(mock.__MOCK_FSA_TREE?.['.quill.md'].issues);
+		});
+		expect(saved).toContain('Preserve the current filters.');
+		expect(saved).toContain('status: in_progress');
+		expect(saved).toContain('assignee: leo');
+		expect(server.hocuspocus.documents.size).toBe(1);
+
+		await janePanel.getByRole('tab', { name: 'Form' }).click();
+		await janePanel.getByRole('textbox', { name: 'Title' }).fill('Return after sign-in');
+		await save.click();
+		await expect.poll(() => server.hocuspocus.documents.size).toBe(2);
+		await expect(janePanel.getByRole('heading', { name: 'Return after sign-in' })).toBeVisible();
+	} finally {
+		await leo.close();
+		await jane.close();
+		await server.destroy();
+	}
 });

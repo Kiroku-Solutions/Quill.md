@@ -1,243 +1,198 @@
 <!--
-	GanttView.svelte — plain-SVG horizontal timeline (FR-6, NFR-4).
-	Auto-fit X axis to min/max start/end dates; default
-	`group_by = 'issue_type'` (honours `config.gantt.group_by`).
-	Dependency arrows for blocks / depends_on when both endpoints
-	are dated. Click a bar → editor.open.
-
-	Sub-phase 6E polish:
-	  - `colorFor(type)` now reads from `templatesStore.byType`; the
-	    hard-coded 4-entry palette is gone. A deterministic 32-bit
-	    hash → oklch fallback (see `$lib/ui/colors.ts`) covers
-	    templates without a `color`.
-	  - Empty state: when no issues are dated, render a 6B `EmptyState`
-	    (hero surface, with the standard icon + title + body).
-	    The existing textual fallback `<details>` block is preserved
-	    so screen readers and keyboard users have a tabular view too.
+	GanttView.svelte renders dated issues as bars and keeps an accessible schedule table.
+	Date positions use UTC. The viewport and range set the scale and the spacing of axis labels.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Minus from '@lucide/svelte/icons/minus';
+	import Plus from '@lucide/svelte/icons/plus';
 	import { getStores, brandIssueId, type IssueId } from '$lib/state';
-	import { EmptyState } from '$lib/ui';
+	import { EmptyState, IconButton } from '$lib/ui';
 	import { t } from '$lib/ui/strings';
+	import { i18n } from '$lib/ui/i18n/store.svelte';
 	import { fallbackColor } from '$lib/ui/colors';
-	import type { LoadedIssue } from '$lib/types';
+	import { compactIssueId } from '$lib/ui/issue-id';
+	import { findIssueStatus, matchesIssueViewFilter } from '$lib/services/issue-view-filter';
+	import type { LoadedIssue, Issue } from '$lib/types';
 
-	const { issues, filter, config, editor, templates } = getStores();
+	const { issues, filter, config, editor } = getStores();
+	const DAY = 86_400_000;
+	const LEFT = 2;
+	const BAR_H = 36;
+	const ROW_GAP = 8;
+	const zoomLevels = [1, 1.5, 2, 3, 4, 6, 8] as const;
+	const now = new Date();
+	const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY;
+	let viewport = $state(0);
+	let scrollLeft = $state(0);
+	let zoomIndex = $state(0);
+	let scrollRegion: HTMLDivElement | undefined = $state();
+	const chartId = $props.id();
+	const zoom = $derived(zoomLevels[zoomIndex]);
+	const zoomLabel = $derived(new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(zoom));
+	const svgWidth = $derived(Math.ceil((viewport || 320) * zoom));
+	const maxScroll = $derived(Math.max(0, svgWidth - viewport));
+	const statuses = $derived(config.config?.statuses);
 
-	const COL_W = 200;
-	const ROW_H = 28;
-	const GAP = 8;
-	const BAR_H = 18;
-	const AXIS_H = 36;
-	const PAD_L = COL_W;
-	const PAD_R = 24;
-	const PAD_T = 8;
-	const PAD_B = 8;
-	const MS_DAY = 86_400_000;
-
-	type Row = { group: string; issue: LoadedIssue; rowInGroup: number };
-	type Bar = {
-		id: IssueId;
-		x: number;
-		y: number;
-		w: number;
-		h: number;
-		title: string;
-		type: string;
-		status: string;
-		group: string;
-		startDate: string | null;
-		endDate: string | null;
-		duration: number | null;
-	};
-
-	const pxPerDay = 2;
-
-	const globalGroupBy = $derived(filter.filter.groupBy ?? 'none');
-
-	const groupsMatchList = $derived.by(() => {
-		if (globalGroupBy === 'sprint') {
-			const sprintIssues = Array.from(issues.byId.values()).filter(
-				(li) => li.issue.fields.issueType === 'sprint'
-			);
-			const definedGroups = sprintIssues.map((s) => ({
-				id: `sprint-${s.issue.id}`,
-				title: s.issue.fields.title,
-				match: (issue: import('$lib/types').Issue) =>
-					issue.fields.relations.some((r) => r.id === s.issue.id) ||
-					s.issue.fields.relations.some((r) => r.id === issue.id)
-			}));
-			return [...definedGroups, { id: 'unassigned', title: 'Sin Asignar', match: () => true }];
+	const data = $derived.by(() => {
+		const all = Array.from(issues.byId.values());
+		const mode = filter.filter.groupBy;
+		const parents =
+			mode === 'sprint' || mode === 'epic'
+				? all.filter(({ issue }) => issue.fields.issueType === mode)
+				: [];
+		const grouping = config.config?.gantt?.group_by ?? 'issue_type';
+		function groupFor(issue: Issue) {
+			if (mode === 'sprint' || mode === 'epic') {
+				const parent = parents.find(
+					({ issue: p }) =>
+						(mode === 'sprint' && issue.fields.sprintId === p.id) ||
+						issue.fields.relations.some((r) => r.id === p.id) ||
+						p.fields.relations.some((r) => r.id === issue.id)
+				);
+				return parent?.issue.fields.title ?? t('formFields.assigneePlaceholder');
+			}
+			if (grouping === 'none') return '';
+			const field = grouping.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+			const value = Object.hasOwn(issue.fields, field)
+				? issue.fields[field as keyof Issue['fields']]
+				: issue.customFields?.[grouping];
+			return String(value ?? t('formFields.assigneePlaceholder'));
 		}
-		if (globalGroupBy === 'epic') {
-			const epicIssues = Array.from(issues.byId.values()).filter(
-				(li) => li.issue.fields.issueType === 'epic'
-			);
-			const definedGroups = epicIssues.map((e) => ({
-				id: `epic-${e.issue.id}`,
-				title: e.issue.fields.title,
-				match: (issue: import('$lib/types').Issue) =>
-					issue.fields.relations.some((r) => r.id === e.issue.id) ||
-					e.issue.fields.relations.some((r) => r.id === issue.id)
-			}));
-			return [...definedGroups, { id: 'unassigned', title: 'Sin Asignar', match: () => true }];
+		type Scheduled = { issue: Issue; start: number; end: number };
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- Local accumulator rebuilt from the issue stores.
+		const groups = new Map<string, Scheduled[]>();
+		const undated: LoadedIssue[] = [];
+		let first = Infinity;
+		let last = -Infinity;
+		for (const row of all) {
+			if (!matchesIssueViewFilter(row, filter.filter, statuses)) continue;
+			const { issue } = row;
+			const start = Date.parse(issue.fields.startDate ?? '') / DAY;
+			const endDate = Date.parse(issue.fields.endDate ?? '') / DAY;
+			const duration = issue.fields.duration ?? 0;
+			const end = Number.isFinite(endDate) ? endDate : duration > 0 ? start + duration : NaN;
+			if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
+				undated.push(row);
+				continue;
+			}
+			first = Math.min(first, start);
+			last = Math.max(last, end);
+			const group = groupFor(issue);
+			if (!groups.has(group)) groups.set(group, []);
+			groups.get(group)!.push({ issue, start, end });
 		}
-		return null;
+		for (const items of groups.values())
+			items.sort((a, b) => a.issue.id.localeCompare(b.issue.id, undefined, { numeric: true }));
+		return { groups, undated, first, last: Math.max(first + 1, last) };
 	});
 
-	const derivedGanttData = $derived(
-		(() => {
-			const all = Array.from(issues.byId.values());
-			const f = filter.filter;
-			const fallbackGroupBy =
-				(
-					config as unknown as {
-						config: { gantt?: { group_by?: string } } | null;
-					}
-				).config?.gantt?.group_by ?? 'issueType';
-
-			const filtered = all.filter((li) => {
-				if (f.status && li.issue.fields.status !== f.status) return false;
-				if (f.type && li.issue.fields.issueType !== f.type) return false;
-				if (f.q) {
-					const n = f.q.toLowerCase();
-					if (
-						!li.issue.fields.title.toLowerCase().includes(n) &&
-						!li.issue.sections.some((s) => s.markdown.toLowerCase().includes(n))
-					)
-						return false;
-				}
-				return true;
-			});
-
-			const dated: LoadedIssue[] = [];
-			const notDated: LoadedIssue[] = [];
-			for (const li of filtered) (li.issue.fields.startDate ? dated : notDated).push(li);
-
-			let lo = Infinity;
-			let hi = -Infinity;
-			for (const li of dated) {
-				const s = Date.parse(li.issue.fields.startDate!);
-				const e = li.issue.fields.endDate
-					? Date.parse(li.issue.fields.endDate)
-					: s + (li.issue.fields.duration ?? 1) * MS_DAY;
-				if (s < lo) lo = s;
-				if (e > hi) hi = e;
-			}
-			if (!Number.isFinite(lo)) {
-				const now = Date.now();
-				lo = now;
-				hi = now + 30 * MS_DAY;
-			}
-			const minMs = lo - MS_DAY;
-			const maxMs = hi + MS_DAY;
-
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity
-			const groups = new Map<string, LoadedIssue[]>();
-			for (const li of dated) {
-				let k = 'unknown';
-				if (groupsMatchList) {
-					const g =
-						groupsMatchList.find((g) => g.id !== 'unassigned' && g.match(li.issue)) ||
-						groupsMatchList[groupsMatchList.length - 1];
-					if (g) k = g.title;
-				} else {
-					k = String(
-						(li.issue as unknown as Record<string, unknown>)[fallbackGroupBy] ?? 'unknown'
-					);
-				}
-				(groups.get(k) ?? groups.set(k, []).get(k)!).push(li);
-			}
-
-			const out: Row[] = [];
-			if (groupsMatchList) {
-				for (const g of groupsMatchList) {
-					const items = groups.get(g.title);
-					if (items) {
-						items.sort((a, b) =>
-							a.issue.id.localeCompare(b.issue.id, undefined, { numeric: true })
-						);
-						items.forEach((issue, i) => out.push({ group: g.title, issue, rowInGroup: i }));
-						groups.delete(g.title);
-					}
-				}
-			}
-			for (const [group, items] of groups) {
-				items.sort((a, b) => a.issue.id.localeCompare(b.issue.id, undefined, { numeric: true }));
-				items.forEach((issue, i) => out.push({ group, issue, rowInGroup: i }));
-			}
-			return { grouped: out, undated: notDated, minMs, maxMs };
-		})()
+	const undated = $derived(data.undated);
+	const span = $derived(data.last - data.first);
+	const rightInset = $derived(span > 300 ? 100 : 74);
+	const plotWidth = $derived(svgWidth - LEFT - rightInset);
+	const todayInRange = $derived(today >= data.first && today <= data.last);
+	const dateFormatter = $derived(
+		new Intl.DateTimeFormat(i18n.locale, {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric',
+			timeZone: 'UTC'
+		})
 	);
-
-	const grouped = $derived(derivedGanttData.grouped);
-	const undated = $derived(derivedGanttData.undated);
-	const minMs = $derived(derivedGanttData.minMs);
-	const maxMs = $derived(derivedGanttData.maxMs);
-
-	function dayStart(ms: number): number {
-		// Local computation: round a millisecond timestamp down to the
-		// start of its UTC day. The Date is never stored — only `getTime()`
-		// is returned. Not reactive state.
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const d = new Date(ms);
-		d.setUTCHours(0, 0, 0, 0);
-		return d.getTime();
+	const visibleRange = $derived.by(() => {
+		if (!Number.isFinite(span)) return '';
+		const first = Math.max(data.first, Math.floor(dayAt(scrollLeft)));
+		const last = Math.max(first, Math.min(data.last, Math.ceil(dayAt(scrollLeft + viewport))));
+		return dateFormatter.formatRange(first * DAY, last * DAY);
+	});
+	function xFor(day: number) {
+		return LEFT + ((day - data.first) / span) * plotWidth;
 	}
-	function xFor(ms: number): number {
-		return PAD_L + ((dayStart(ms) - dayStart(minMs)) / MS_DAY) * pxPerDay;
+	function dayAt(x: number): number {
+		return data.first + ((x - LEFT) / plotWidth) * span;
 	}
-	function yFor(gi: number, ri: number): number {
-		return PAD_T + AXIS_H + gi * (ROW_H + GAP) + ri * ROW_H;
+	async function changeZoom(index: number, fit = false): Promise<void> {
+		const region = scrollRegion;
+		if (!region) return;
+		const center = Math.min(
+			data.last,
+			Math.max(data.first, dayAt(region.scrollLeft + viewport / 2))
+		);
+		zoomIndex = Math.min(zoomLevels.length - 1, Math.max(0, index));
+		await tick();
+		region.scrollLeft = fit ? 0 : xFor(center) - viewport / 2;
 	}
+	function pageTimeline(direction: -1 | 1): void {
+		scrollRegion?.scrollBy({ left: direction * viewport * 0.85 });
+	}
+	function goToToday(): void {
+		if (todayInRange && scrollRegion) scrollRegion.scrollLeft = xFor(today) - viewport / 2;
+	}
+	const layout = $derived.by(() => {
+		let y = 38;
+		const headings = [];
+		const bars = [];
 
-	const groupKeys = $derived([...new Set(grouped.map((r) => r.group))]);
-
-	const bars = $derived<readonly Bar[]>(
-		(() => {
-			if (grouped.length === 0) return [] as Bar[];
-			// Local accumulator used to assign stable y-positions to each
-			// group. Consumed within the `$derived` body — never escapes.
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity
-			const gi = new Map<string, number>();
-			for (const r of grouped) if (!gi.has(r.group)) gi.set(r.group, gi.size);
-			const out: Bar[] = [];
-			for (const r of grouped) {
-				const li = r.issue;
-				const s = Date.parse(li.issue.fields.startDate!);
-				const e = li.issue.fields.endDate
-					? Date.parse(li.issue.fields.endDate)
-					: s + (li.issue.fields.duration ?? 1) * MS_DAY;
-				const x = xFor(s);
-				out.push({
-					id: brandIssueId(li.issue.id),
+		for (const [group, items] of data.groups) {
+			if (group) {
+				headings.push({ group, y: y + 12 });
+				y += 24;
+			}
+			for (const { issue, start, end } of items) {
+				const f = issue.fields;
+				const x = xFor(start);
+				const w = Math.max(4, xFor(end) - x);
+				const short = w < 96;
+				const roomLeft = x - LEFT - 8;
+				const roomRight = svgWidth - x - w - 8;
+				const leftLabel = short && roomRight < 150 && roomLeft > roomRight;
+				const labelWidth = short ? (leftLabel ? roomLeft : roomRight) : w - 20;
+				const labelX = short ? (leftLabel ? LEFT : x + w + 8) : x + 10;
+				const id = brandIssueId(issue.id);
+				const compactId = compactIssueId(issue.id);
+				const status = findIssueStatus(statuses, f.status);
+				bars.push({
+					id,
 					x,
-					y: yFor(gi.get(r.group) ?? 0, r.rowInGroup),
-					w: Math.max(8, xFor(e) - x),
+					y,
+					w,
 					h: BAR_H,
-					title: li.issue.fields.title,
-					type: li.issue.fields.issueType,
-					status: li.issue.fields.status,
-					group: r.group,
-					startDate: li.issue.fields.startDate,
-					endDate: li.issue.fields.endDate,
-					duration: li.issue.fields.duration
+					relations: f.relations,
+					labelX,
+					labelWidth,
+					leftLabel,
+					compactId,
+					group,
+					title: f.title,
+					status: status?.name ?? f.status,
+					type: f.issueType,
+					startDate: f.startDate,
+					endDate: f.endDate,
+					duration: f.duration,
+					color: status?.color ?? fallbackColor(f.status)
 				});
-			}
-			return out;
-		})()
-	);
 
+				y += BAR_H + ROW_GAP;
+			}
+			y += 8;
+		}
+		return { bars, headings, height: y + 4 };
+	});
+	const bars = $derived(layout.bars);
+
+	const svgHeight = $derived(layout.height);
 	const indexed = $derived(new Map(bars.map((b) => [b.id, b])));
 
 	const arrows = $derived<readonly { d: string }[]>(
-		grouped.flatMap((r) =>
-			r.issue.issue.fields.relations
+		bars.flatMap((from) =>
+			from.relations
 				.filter((rel) => rel.type === 'blocks' || rel.type === 'depends_on')
 				.flatMap((rel) => {
-					const from = indexed.get(brandIssueId(r.issue.issue.id));
 					const to = indexed.get(brandIssueId(rel.id));
-					if (!from || !to) return [];
+					if (!to) return [];
 					const x1 = from.x + from.w;
 					const y1 = from.y + from.h / 2;
 					const x2 = to.x;
@@ -248,102 +203,161 @@
 		)
 	);
 
-	const axisTicks = $derived<readonly { x: number; label: string }[]>(
-		(() => {
-			const startDay = dayStart(minMs);
-			const endDay = dayStart(maxMs);
-			const totalDays = Math.max(1, (endDay - startDay) / MS_DAY);
-			const stepDays = Math.max(1, Math.round(totalDays / 12 / 7) * 7) || 7;
-			const ticks: { x: number; label: string }[] = [];
-			const first = Math.ceil(startDay / MS_DAY / stepDays) * stepDays;
-			for (let d = first; d * MS_DAY <= endDay; d += stepDays) {
-				ticks.push({
-					x: xFor(d * MS_DAY),
-					label: new Date(d * MS_DAY).toISOString().slice(0, 10)
-				});
-			}
-			return ticks;
-		})()
-	);
-
-	const svgWidth = $derived(Math.max(PAD_L + ((maxMs - minMs) / MS_DAY) * pxPerDay + PAD_R, 600));
-	const svgHeight = $derived(
-		Math.max(PAD_T + AXIS_H + groupKeys.length * (ROW_H + GAP) + PAD_B, 120)
-	);
-
-	/**
-	 * Look up a colour for a given issue type. Reads
-	 * `templatesStore.byType`; falls back to a deterministic
-	 * hash → oklch colour (see `$lib/ui/colors.ts`) so missing
-	 * template colours never blow up the renderer. The lookup
-	 * is a pure function of the inputs (no `Date.now()` or
-	 * randomness) so it is SSR-safe.
-	 */
-	function colorFor(t: string): string {
-		const fromTemplate = templates.byType.get(t)?.color;
-		return fromTemplate ?? fallbackColor(t);
-	}
-
-	function open(id: IssueId): void {
+	const axisTicks = $derived.by(() => {
+		if (!bars.length) return [];
+		const tickIntervals = Math.max(2, Math.floor(plotWidth / 245));
+		const minimum = span / tickIntervals;
+		const step =
+			[1, 2, 3, 5, 7, 14, 30, 60, 90, 180, 365].find((s) => s >= minimum) ??
+			Math.ceil(minimum / 365) * 365;
+		const format = new Intl.DateTimeFormat(i18n.locale, {
+			day: 'numeric',
+			month: 'short',
+			year: span > 300 ? '2-digit' : undefined,
+			timeZone: 'UTC'
+		});
+		const ticks = [];
+		for (let day = data.first; day <= data.last; day += step)
+			ticks.push({ x: xFor(day), label: format.format(day * DAY) });
+		return ticks;
+	});
+	function open(id: IssueId) {
 		editor.open(id);
 	}
-
-	const isEmpty = $derived(grouped.length === 0 && undated.length === 0);
 </script>
 
-<div class="space-y-6 p-4">
-	{#if isEmpty}
-		<EmptyState title={t('gantt.emptyTitle')} body={t('gantt.emptyBody')} />
+<div class="max-w-full min-w-0 space-y-4 px-4 py-4 sm:px-6 lg:px-10">
+	{#if !bars.length}
+		<EmptyState
+			title={t(undated.length ? 'gantt.emptyTitle' : 'gantt.fallbackEmpty')}
+			body={undated.length ? t('gantt.emptyBody') : undefined}
+		/>
 	{:else}
-		<div class="overflow-x-auto rounded-xl border border-border bg-background shadow-sm">
+		<div class="timeline-controls">
+			<div class="control-group" role="group" aria-label={t('gantt.navigation')}>
+				<IconButton
+					label={t('gantt.previous')}
+					title={t('gantt.previous')}
+					aria-controls={chartId}
+					disabled={scrollLeft <= 1}
+					onclick={() => pageTimeline(-1)}
+				>
+					<ChevronLeft class="size-4" aria-hidden="true" />
+				</IconButton>
+				<span class="date-range">{visibleRange}</span>
+				<IconButton
+					label={t('gantt.next')}
+					title={t('gantt.next')}
+					aria-controls={chartId}
+					disabled={scrollLeft >= maxScroll - 1}
+					onclick={() => pageTimeline(1)}
+				>
+					<ChevronRight class="size-4" aria-hidden="true" />
+				</IconButton>
+			</div>
+			<div class="control-group" role="group" aria-label={t('gantt.zoom')}>
+				<IconButton
+					label={t('common.decreaseZoom')}
+					title={t('common.decreaseZoom')}
+					aria-controls={chartId}
+					disabled={zoomIndex === 0}
+					onclick={() => changeZoom(zoomIndex - 1)}
+				>
+					<Minus class="size-4" aria-hidden="true" />
+				</IconButton>
+				<span class="zoom-level" aria-live="polite">{zoomLabel}</span>
+				<IconButton
+					label={t('common.increaseZoom')}
+					title={t('common.increaseZoom')}
+					aria-controls={chartId}
+					disabled={zoomIndex === zoomLevels.length - 1}
+					onclick={() => changeZoom(zoomIndex + 1)}
+				>
+					<Plus class="size-4" aria-hidden="true" />
+				</IconButton>
+			</div>
+			<button
+				type="button"
+				class="timeline-action"
+				aria-controls={chartId}
+				disabled={zoomIndex === 0 && scrollLeft <= 1}
+				onclick={() => changeZoom(0, true)}
+			>
+				{t('gantt.fit')}
+			</button>
+			{#if todayInRange}
+				<button type="button" class="timeline-action" aria-controls={chartId} onclick={goToToday}>
+					{t('gantt.today')}
+				</button>
+			{/if}
+		</div>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users can scroll the timeline.) -->
+		<div
+			id={chartId}
+			class="chart-scroll"
+			role="region"
+			aria-label={t('gantt.navigation')}
+			tabindex={maxScroll > 1 ? 0 : undefined}
+			bind:this={scrollRegion}
+			bind:clientWidth={viewport}
+			onscroll={(event) => (scrollLeft = event.currentTarget.scrollLeft)}
+		>
+			<svg class="ruler" aria-hidden="true" width={svgWidth} height="34" data-testid="gantt-ruler">
+				{#each axisTicks as tick (tick.x)}
+					<text x={tick.x} y="22" class="tick">{tick.label}</text>
+				{/each}
+				{#if todayInRange}
+					<circle class="today-marker" cx={xFor(today)} cy="31" r="3" />
+				{/if}
+			</svg>
 			<svg
 				aria-roledescription={t('gantt.roleDescription')}
 				aria-label={t('gantt.ariaLabel')}
 				width={svgWidth}
 				height={svgHeight}
-				xmlns="http://www.w3.org/2000/svg"
 			>
 				<defs>
 					<marker
-						id="gantt-arrow"
+						id={chartId + '-arrow'}
 						viewBox="0 0 10 10"
 						refX="9"
 						refY="5"
-						markerUnits="strokeWidth"
-						markerWidth="8"
-						markerHeight="8"
-						orient="auto-start-reverse"
+						markerWidth="6"
+						markerHeight="6"
+						orient="auto"
 					>
-						<path d="M 0 0 L 10 5 L 0 10 z" fill="#475569" />
+						<path d="M0 0 L10 5 L0 10 z" fill="var(--muted-foreground)" />
 					</marker>
 				</defs>
-
-				<g>
-					<line
-						x1={PAD_L}
-						y1={PAD_T + AXIS_H - 1}
-						x2={svgWidth - PAD_R}
-						y2={PAD_T + AXIS_H - 1}
-						stroke="#cbd5e1"
-					/>
-					{#each axisTicks as t (t.x)}
-						<line x1={t.x} y1={PAD_T + 8} x2={t.x} y2={PAD_T + AXIS_H - 1} stroke="#e2e8f0" />
-						<text x={t.x} y={PAD_T + 12} font-size="10" fill="#64748b" text-anchor="middle"
-							>{t.label}</text
-						>
-					{/each}
-				</g>
-
-				{#each groupKeys as g, i (g)}
-					<text x={8} y={yFor(i, 0) + BAR_H / 2 + 4} font-size="11" font-weight="600" fill="#475569"
-						>{g}</text
-					>
+				{#each axisTicks as tick (tick.x)}
+					<line class="grid-line" x1={tick.x} x2={tick.x} y1="34" y2={svgHeight - 4} />
 				{/each}
-
+				{#if todayInRange}
+					<g class="today">
+						<title>{t('gantt.today')}</title>
+						<line x1={xFor(today)} x2={xFor(today)} y1="34" y2={svgHeight - 4} />
+					</g>
+				{/if}
+				<g
+					class="pointer-events-none"
+					fill="none"
+					stroke="var(--muted-foreground)"
+					stroke-width="1"
+					marker-end={'url(#' + chartId + '-arrow)'}
+				>
+					{#each arrows as arrow, i (i)}<path d={arrow.d} />{/each}
+				</g>
+				{#each layout.headings as h (h.group)}
+					<text x={LEFT} y={h.y} class="group-heading">{h.group}</text>
+				{/each}
 				{#each bars as bar (bar.id)}
-					{@const barDescId = `gantt-bar-desc-${bar.id}`}
 					<g
-						class="cursor-pointer"
+						class="item"
+						style:--bar-color={bar.color}
+						role="button"
+						tabindex="0"
+						aria-label={t('gantt.barAria', { id: bar.id, title: bar.title })}
+						aria-describedby={chartId + '-bar-' + bar.id}
 						onclick={() => open(bar.id)}
 						onkeydown={(e) => {
 							if (e.key === 'Enter' || e.key === ' ') {
@@ -351,61 +365,42 @@
 								open(bar.id);
 							}
 						}}
-						role="button"
-						tabindex="0"
-						aria-label={t('gantt.barAria', { id: bar.id, title: bar.title })}
-						aria-describedby={barDescId}
 					>
-						<rect
-							x={bar.x}
-							y={bar.y}
-							width={bar.w}
-							height={bar.h}
-							rx="3"
-							ry="3"
-							fill={colorFor(bar.type)}
-							opacity="0.85"
-						/>
-						<text x={bar.x + 6} y={bar.y + bar.h / 2 + 4} font-size="11" fill="#fff">
-							{bar.title.length > 30 ? bar.title.slice(0, 30) + t('gantt.truncation') : bar.title}
-						</text>
+						<title>#{bar.id} · {bar.title} · {bar.status}</title>
+						<rect x={bar.x} y={bar.y} width={bar.w} height={bar.h} rx="9" />
+						<foreignObject x={bar.labelX} y={bar.y} width={bar.labelWidth} height={bar.h}>
+							<div class="bar-label" class:align-end={bar.leftLabel} aria-hidden="true">
+								{#if bar.labelWidth >= (String(bar.compactId).length > 4 ? 176 : 120)}
+									<span class="number">#{bar.compactId}</span>
+								{/if}
+								<span class="bar-title">{bar.title}</span>
+							</div>
+						</foreignObject>
 					</g>
 				{/each}
-
-				<g fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#gantt-arrow)">
-					{#each arrows as a, i (i)}
-						<path d={a.d} />
-					{/each}
-				</g>
 			</svg>
-			<!--
-				Screen-reader-only prose descriptions for every bar.
-				Each `<span>` is referenced by the matching bar's
-				`aria-describedby`. Mounted once per bar so the ID
-				resolution is stable for assistive tech. `sr-only`
-				keeps the descriptions out of the visual flow without
-				suppressing them from the accessibility tree.
-				(Step 8, NFR-4 — bar-by-bar descriptions.)
-			-->
-			<div class="sr-only" data-testid="gantt-bar-descriptions">
-				{#each bars as bar (bar.id)}
-					<span id={`gantt-bar-desc-${bar.id}`}>
-						{t('gantt.barDescription', {
-							status: bar.status,
-							type: bar.type,
-							group: bar.group,
-							start: bar.startDate ?? '?',
-							end: bar.endDate ?? '',
-							duration: bar.duration ?? 0
-						})}
-					</span>
-				{/each}
-			</div>
+		</div>
+		<div class="sr-only" data-testid="gantt-bar-descriptions">
+			{#each bars as bar (bar.id)}
+				<span id={chartId + '-bar-' + bar.id}>
+					{t('gantt.barDescription', {
+						status: bar.status,
+						type: bar.type,
+						group: bar.group,
+						start: bar.startDate ?? '?',
+						end: bar.endDate ?? '',
+						duration: bar.duration ?? 0
+					})}
+				</span>
+			{/each}
 		</div>
 	{/if}
 
-	<details class="mt-8 rounded-xl border border-border bg-surface p-5 text-sm">
-		<summary class="cursor-pointer font-bold text-foreground">{t('gantt.fallbackSummary')}</summary>
+	<details class="border-t border-border py-3 text-sm">
+		<summary
+			class="w-fit cursor-pointer rounded-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+			>{t('gantt.fallbackSummary')}</summary
+		>
 		<div class="mt-4 overflow-x-auto rounded-lg border border-border bg-background shadow-sm">
 			<table class="w-full text-left text-sm whitespace-nowrap">
 				<thead
@@ -423,14 +418,17 @@
 				</thead>
 				<tbody class="divide-hairline divide-y">
 					{#each bars as bar (bar.id)}
-						<tr
-							class="cursor-pointer text-foreground transition-colors hover:bg-surface"
-							onclick={() => open(bar.id)}
-						>
+						<tr class="text-foreground transition-colors hover:bg-surface">
 							<td class="px-4 py-3 font-mono text-xs text-muted-foreground"
 								>{bar.id.toString().padStart(4, '0')}</td
 							>
-							<td class="px-4 py-3">{bar.title}</td>
+							<td class="px-4 py-3"
+								><button
+									type="button"
+									class="cursor-pointer text-left font-semibold hover:underline"
+									onclick={() => open(bar.id)}>{bar.title}</button
+								></td
+							>
 							<td class="px-4 py-3">{bar.type}</td>
 							<td class="px-4 py-3">{bar.status}</td>
 							<td class="px-4 py-3">{bar.group}</td>
@@ -442,12 +440,15 @@
 						</tr>
 					{/each}
 					{#each undated as li (li.issue.id)}
-						<tr
-							class="cursor-pointer text-muted-foreground transition-colors hover:bg-surface"
-							onclick={() => open(brandIssueId(li.issue.id))}
-						>
+						<tr class="text-muted-foreground transition-colors hover:bg-surface">
 							<td class="px-4 py-3 font-mono text-xs">{li.issue.id.toString().padStart(4, '0')}</td>
-							<td class="px-4 py-3">{li.issue.fields.title}</td>
+							<td class="px-4 py-3"
+								><button
+									type="button"
+									class="cursor-pointer text-left font-semibold hover:underline"
+									onclick={() => open(brandIssueId(li.issue.id))}>{li.issue.fields.title}</button
+								></td
+							>
 							<td class="px-4 py-3">{li.issue.fields.issueType}</td>
 							<td class="px-4 py-3">{li.issue.fields.status}</td>
 							<td colspan="2" class="px-4 py-3 italic">{t('gantt.fallbackNotScheduled')}</td>
@@ -466,3 +467,133 @@
 		</div>
 	</details>
 </div>
+
+<style>
+	.timeline-controls {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.control-group,
+	.timeline-action {
+		display: inline-flex;
+		align-items: center;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--surface);
+		color: var(--muted-foreground);
+		font-size: 0.8125rem;
+	}
+	.date-range,
+	.zoom-level {
+		padding-inline: 0.25rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.zoom-level {
+		min-width: 3rem;
+		text-align: center;
+	}
+	.timeline-action {
+		padding-inline: 0.75rem;
+		cursor: pointer;
+	}
+	.timeline-action:enabled:hover {
+		background: var(--muted);
+		color: var(--foreground);
+	}
+	.timeline-action:disabled {
+		cursor: default;
+		opacity: 0.6;
+	}
+	.timeline-action:focus-visible,
+	.chart-scroll:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+	@media (pointer: coarse), (width < 40rem) {
+		.control-group :global(button),
+		.timeline-action {
+			min-height: 2.75rem;
+			min-width: 2.75rem;
+		}
+	}
+	.chart-scroll {
+		width: 100%;
+		min-width: 0;
+		max-height: max(19rem, min(70dvh, 50rem));
+		overflow: auto;
+		scroll-padding-block-start: 34px;
+		overscroll-behavior-inline: contain;
+	}
+	.chart-scroll > svg {
+		display: block;
+		max-width: none;
+	}
+	.ruler {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		margin-bottom: -34px;
+		background: var(--background);
+		pointer-events: none;
+	}
+	.tick,
+	.number {
+		font-family: var(--font-mono);
+		font-weight: 500;
+	}
+	.tick {
+		fill: var(--muted-foreground);
+		font-size: 15px;
+	}
+	.grid-line {
+		stroke: var(--border);
+		stroke-width: 1;
+	}
+	.today line {
+		stroke: var(--accent);
+		stroke-dasharray: 4 4;
+	}
+	.today-marker {
+		fill: var(--accent);
+	}
+	.group-heading {
+		font-size: 12px;
+		font-weight: 650;
+		fill: var(--muted-foreground);
+	}
+	.item {
+		cursor: pointer;
+	}
+	.item > rect {
+		fill: color-mix(in srgb, var(--bar-color) 27%, var(--background));
+	}
+	.bar-label {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		height: 100%;
+		color: var(--foreground);
+		font-size: 0.9375rem;
+		font-weight: 600;
+	}
+	.bar-label.align-end {
+		justify-content: flex-end;
+	}
+	.number {
+		flex: none;
+		color: var(--muted-foreground);
+		font-size: 0.8125rem;
+	}
+	.bar-title {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.item:focus-visible > rect,
+	.item:hover > rect {
+		stroke: var(--foreground);
+		stroke-width: 2;
+	}
+</style>

@@ -130,4 +130,21 @@ describe('FilterUrlSync', () => {
 		expect(callsAfter).toBeGreaterThan(callsBefore);
 		expect(filterHarness.filter).toMatchObject({ q: 'popstate', type: 'bug' });
 	});
+
+	it('clearing the last filter removes the query string', async () => {
+		window.history.replaceState(null, '', '?q=needle');
+		render(FilterUrlSync);
+		await tick();
+		filterHarness.clear();
+		await expect.poll(() => window.location.search).toBe('');
+	});
+
+	it('restores an empty filter when history returns to a URL without a query', async () => {
+		window.history.replaceState(null, '', '?q=needle');
+		render(FilterUrlSync);
+		await tick();
+		window.history.replaceState(null, '', window.location.pathname);
+		window.dispatchEvent(new PopStateEvent('popstate'));
+		await expect.poll(() => filterHarness.filter).toEqual({});
+	});
 });

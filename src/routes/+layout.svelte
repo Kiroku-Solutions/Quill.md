@@ -150,7 +150,11 @@
 	});
 
 	onNavigate((navigation) => {
-		if (!document.startViewTransition) return;
+		if (
+			!document.startViewTransition ||
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches
+		)
+			return;
 
 		return new Promise((resolve) => {
 			document.startViewTransition(async () => {

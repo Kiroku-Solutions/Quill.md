@@ -42,11 +42,15 @@
 	type Props = {
 		mode: ShellMode;
 		onCancel?: () => void;
+		inert?: boolean;
 	};
 
-	let { mode, onCancel }: Props = $props();
+	let { mode, onCancel, inert = false }: Props = $props();
 
 	const stores = getStores();
+	const isGraphWorkspace = $derived(
+		(mode === 'local' || mode === 'remote') && stores.view.view === 'graph'
+	);
 
 	const folderName = $derived(mode === 'local' ? (stores.mode.activeHandle?.name ?? null) : null);
 
@@ -106,14 +110,20 @@
 
 <header
 	data-testid="topbar"
+	{inert}
 	aria-label={t('topbar.ariaLabel')}
-	class="sticky top-0 z-30 flex h-[var(--topbar-height)] w-full items-center justify-between gap-3 border-b border-border bg-background/90 px-4 shadow-sm backdrop-blur-md transition-colors duration-[var(--motion-slow)] md:px-6"
+	class="sticky top-0 z-30 flex h-[var(--topbar-height)] w-full items-center justify-between gap-3 border-b border-border px-4 md:px-6 {isGraphWorkspace
+		? 'bg-background/90 shadow-sm backdrop-blur-md transition-colors duration-[var(--motion-slow)]'
+		: 'bg-background'}"
 >
 	<div class="flex flex-1 items-center gap-3 overflow-hidden">
 		{#if mode === 'local' || mode === 'remote'}
 			<div class="mr-1 -ml-2 flex-shrink-0 {stores.ui.sidebarCollapsed ? '' : 'md:hidden'}">
 				<IconButton
 					label={t('topbar.toggleMobileNav')}
+					id="workspace-menu-toggle"
+					aria-controls="workspace-sidebar"
+					aria-expanded={stores.ui.mobileNavOpen}
 					onclick={() => {
 						if (typeof window !== 'undefined' && window.innerWidth >= 768) {
 							stores.ui.toggleSidebarCollapsed();
@@ -133,12 +143,14 @@
 			aria-label={t('app.homeAria')}
 		>
 			<img src={Bird} alt={t('app.logoAlt')} class="h-7 w-7" />
-			<div class="hidden items-baseline gap-2 sm:flex">
+			<div class="{mode === 'home' ? 'flex' : 'hidden sm:flex'} items-baseline gap-2">
 				<span class="text-xl text-foreground">{t('app.name')}</span>
-				<span
-					class="rounded-full bg-muted/30 px-2 py-0.5 font-sans text-[10px] font-medium text-muted-foreground"
-					>{t('app.version')}</span
-				>
+				{#if isGraphWorkspace}
+					<span
+						class="rounded-full bg-muted/30 px-2 py-0.5 font-sans text-[10px] font-medium text-muted-foreground"
+						>{t('app.version')}</span
+					>
+				{/if}
 			</div>
 		</a>
 
@@ -146,7 +158,9 @@
 			<div class="flex min-w-0 items-center gap-3">
 				<span class="hidden text-muted-foreground/40 sm:inline">/</span>
 				<span
-					class="truncate text-sm font-medium text-foreground"
+					class="truncate text-sm font-medium {isGraphWorkspace
+						? 'text-foreground'
+						: 'font-mono text-muted-foreground'}"
 					title={indicatorText}
 					data-testid="topbar-project-name"
 				>
@@ -157,7 +171,13 @@
 	</div>
 
 	<div class="flex shrink-0 items-center gap-2">
-		<Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+		{#if !isGraphWorkspace && (mode === 'home' || mode === 'local')}
+			<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-foreground"
+				>{badge.label}</span
+			>
+		{:else}
+			<Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+		{/if}
 
 		<div class="mx-2 hidden h-4 w-px bg-border sm:block"></div>
 

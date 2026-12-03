@@ -213,9 +213,9 @@
 	});
 </script>
 
-<div class="flex h-full min-h-0 flex-col gap-6 p-6 md:flex-row">
+<div class="flex h-full min-h-0 min-w-0 flex-col gap-4 p-4 sm:p-6 lg:flex-row lg:gap-6">
 	<!-- Left Sidebar: File List -->
-	<div class="flex w-full shrink-0 flex-col gap-4 overflow-y-auto pr-2 md:w-64">
+	<div class="flex w-full min-w-0 shrink-0 flex-col gap-4 overflow-y-auto lg:w-64 lg:pr-2">
 		<div class="flex items-center justify-between border-b border-border pb-3">
 			<h3 class="text-xs font-bold tracking-wider text-muted-foreground uppercase">
 				{t('leftrail.view.wiki', { default: 'Wiki' })}
@@ -223,7 +223,7 @@
 			<div class="flex items-center gap-2">
 				{#if files.length > 0}
 					<button
-						class="text-primary hover:text-primary/80"
+						class="grid size-11 place-items-center rounded-md text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
 						title={t('common.exportAll', { default: 'Export All' }) ?? 'Export All'}
 						onclick={exportAll}
 					>
@@ -232,7 +232,7 @@
 				{/if}
 				{#if !isReadOnly}
 					<button
-						class="text-primary hover:text-primary/80"
+						class="grid size-11 place-items-center rounded-md text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
 						title={t('wiki.new', { default: 'New Wiki Page' })}
 						onclick={createNewFile}
 					>
@@ -245,7 +245,7 @@
 			{#snippet nodeAction(node: TreeNode)}
 				{#if node.type === 'folder'}
 					<button
-						class="p-1 text-muted-foreground transition-colors hover:text-primary"
+						class="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary lg:size-8"
 						title={t('common.exportFolder', { default: 'Export Folder' })}
 						onclick={(e) => {
 							e.stopPropagation();
@@ -266,12 +266,16 @@
 	</div>
 
 	<!-- Right Workspace: Editor / Preview -->
-	<div class="flex flex-1 flex-col gap-4 overflow-y-auto border-border pl-2 md:border-l md:pl-6">
+	<div class="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto border-border lg:border-l lg:pl-6">
 		{#if selectedFile}
-			<div class="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5">
+			<div
+				class="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-3 sm:p-5"
+			>
 				<div class="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-					<h2 class="flex items-center gap-3 font-display text-xl font-bold text-foreground">
-						{selectedFile}
+					<h2
+						class="flex min-w-0 flex-wrap items-center gap-2 font-display text-xl font-bold text-foreground"
+					>
+						<span class="min-w-0 [overflow-wrap:anywhere]">{selectedFile}</span>
 						{#if isImmutable}
 							<span
 								class="flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary"
@@ -281,10 +285,11 @@
 							</span>
 						{/if}
 					</h2>
-					<div class="flex items-center gap-3">
+					<div class="flex min-w-0 flex-wrap items-center gap-2">
 						<div class="flex rounded-md border border-border bg-background p-1 text-sm">
 							<button
-								class="rounded-sm px-3 py-1 transition-colors {activeTab === 'write'
+								class="min-h-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 {activeTab ===
+								'write'
 									? 'bg-surface font-medium text-foreground shadow-sm'
 									: 'text-muted-foreground hover:text-foreground'}"
 								onclick={() => (activeTab = 'write')}
@@ -292,7 +297,8 @@
 								{t('editor.tabs.write', { default: 'Write' })}
 							</button>
 							<button
-								class="rounded-sm px-3 py-1 transition-colors {activeTab === 'preview'
+								class="min-h-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 {activeTab ===
+								'preview'
 									? 'bg-surface font-medium text-foreground shadow-sm'
 									: 'text-muted-foreground hover:text-foreground'}"
 								onclick={() => (activeTab = 'preview')}

@@ -352,7 +352,13 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		if (persistedPat && persistedMeta) {
 			try {
 				await openRemote(
-					{ url: persistedMeta.url, branch: persistedMeta.editBranch },
+					{
+						url: persistedMeta.url,
+						branch: persistedMeta.editBranch,
+						editBranch: persistedMeta.editBranch,
+						customBaseUrl: persistedMeta.customBaseUrl,
+						readOnly: persistedMeta.readOnly
+					},
 					persistedPat
 				);
 				return;
@@ -453,6 +459,7 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 			url: creds.url,
 			branch: creds.branch,
 			pat,
+			readOnly: creds.readOnly,
 			editBranch: creds.editBranch,
 			customBaseUrl: creds.customBaseUrl,
 			preferredProviderId: creds.preferredProviderId,
@@ -478,6 +485,7 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		proxyWarning = null;
 		// Stamp the fetch timestamp so the toolbar can show "Last fetched".
 		lastFetchedAt = Date.now();
+		isReadOnly = !pat || creds.readOnly === true;
 		// Persist the PAT to sessionStorage (ERS C-6 amendment) so a refresh
 		// does not re-prompt the user. Cleared on `signOut` and on tab close.
 		writePat(pat);
@@ -490,6 +498,7 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 			url: creds.url,
 			editBranch: fetchResult.editBranch as Branch,
 			customBaseUrl: creds.customBaseUrl,
+			readOnly: isReadOnly,
 			displayName: fetchResult.author.name,
 			authorLogin: fetchResult.author.name
 		});
@@ -505,13 +514,12 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 			pat,
 			parentSha: fetchResult.sha
 		};
-		commitQueue.start(queueState);
-		// Disable write adapters if no PAT is present, or if explicitly requested read-only.
-		isReadOnly = !pat || creds.readOnly === true;
 		if (isReadOnly) {
+			commitQueue.stop();
 			// Type cast because we know it's read-only and mutations will fail/be blocked.
 			remoteAdapter = fetchResult.adapter as unknown as WritableDirectoryAdapter;
 		} else {
+			commitQueue.start(queueState);
 			remoteAdapter = new RemoteWritableAdapter({
 				readOnly: fetchResult.adapter,
 				queue: commitQueue
@@ -554,7 +562,10 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		const previousAdapter = remoteAdapter;
 		let fetchResult: Awaited<ReturnType<typeof consumePatAndFetch>>['fetchResult'];
 		try {
-			const next = await consumePatAndFetch(scope, pat);
+			const next = await consumePatAndFetch(
+				{ ...scope, editBranch: editBranch ?? scope.branch, readOnly: isReadOnly },
+				pat
+			);
 			fetchResult = next.fetchResult;
 			editBranch = fetchResult.editBranch;
 			providerId = fetchResult.providerId;
@@ -567,22 +578,21 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		// Commit: swap adapter, bump timestamp, re-arm the queue with the
 		// new parent SHA. The queue's pending writes survive the refresh
 		// (per `setSession` semantics); only the session metadata rotates.
-		const writable = new RemoteWritableAdapter({
-			readOnly: fetchResult.adapter,
-			queue: commitQueue
-		});
-		remoteAdapter = writable;
+		remoteAdapter = isReadOnly
+			? (fetchResult.adapter as unknown as WritableDirectoryAdapter)
+			: new RemoteWritableAdapter({ readOnly: fetchResult.adapter, queue: commitQueue });
 		parentSha = fetchResult.sha;
 		proxyWarning = null;
 		lastFetchedAt = Date.now();
-		commitQueue.setSession({
-			providerId: fetchResult.providerId,
-			parsed: fetchResult.parsed,
-			editBranch: fetchResult.editBranch,
-			author: fetchResult.author,
-			pat,
-			parentSha: fetchResult.sha
-		});
+		if (!isReadOnly)
+			commitQueue.setSession({
+				providerId: fetchResult.providerId,
+				parsed: fetchResult.parsed,
+				editBranch: fetchResult.editBranch,
+				author: fetchResult.author,
+				pat,
+				parentSha: fetchResult.sha
+			});
 		await onRefreshSuccess();
 		// `previousAdapter` is captured to make the rollback contract
 		// explicit; it is not used after the swap because the old

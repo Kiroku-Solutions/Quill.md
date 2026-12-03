@@ -2,6 +2,10 @@ import type { Params } from './types';
 
 export const en = {
 	common: {
+		increaseZoom: 'Zoom in',
+		decreaseZoom: 'Zoom out',
+		remoteBranchMissing: (params: Params) =>
+			`Branch “${params.branch}” does not exist. Choose an existing branch or open the repository in edit mode.`,
 		save: 'Save',
 		discard: 'Discard',
 		close: 'Close',
@@ -107,20 +111,30 @@ export const en = {
 	home: {
 		heroTitle: 'quill.md',
 		heroSubtitle: 'Items that travel with your repo',
+		chooseModeTitle: 'Open a folder or a Git repository',
 		chooseModeAria: 'Choose a mode',
 		openLocalTitle: 'Open a local folder',
-		openLocalBody:
-			'Pick a folder on your machine to edit items stored under .quill.md/. Requires a Chromium-based browser.',
+		openLocalBody: 'Pick a folder on this device to view and edit your Markdown issues.',
+		localPrivacy: 'Your files stay on this device',
 		openLocalButton: 'Open local folder',
-		openRemoteTitle: 'Browse a remote repository',
+		openRemoteTitle: 'Open a remote repository',
 		openRemoteBody:
-			'Edit items stored in any Git provider. Each save lands as a commit on the `quill-md` branch.',
-		openRemoteButton: 'Open remote',
+			'Browse issues on GitHub or GitLab. In edit mode, saves are committed to the selected branch.',
+		openRemoteButton: 'Open repository',
+		remoteUrlLabel: 'Repository URL',
 		remoteUrlPlaceholder: 'https://github.com/owner/repo',
-		remoteBranchPlaceholder: 'main',
-		remotePatLabel: 'Personal Access Token (optional for public repos)',
-		remotePatPlaceholder: 'ghp_…',
-		remotePatHelp: 'Held in memory for this session only.',
+		remoteBranchLabel: 'Branch',
+		remoteBranchPlaceholder: 'quill-md',
+		remoteOptions: 'Branch and token',
+		checkingRemote: 'Checking repository access…',
+		remoteUnsupported: 'Enter a repository URL from a supported Git provider.',
+		remoteInvalid: 'Enter the full repository URL, including its owner or group.',
+		remotePatLabel: 'Personal access token',
+		remotePatPlaceholder: 'Paste your token',
+		remotePatHelp: 'Required for this access mode. Stored for this browser tab’s session.',
+		remoteOptionalPatHelp: 'Optional for public repositories in read-only mode.',
+		remoteUninitialized:
+			'This repository has no Quill.md configuration. Open it in edit mode with a token to set it up.',
 		remotePatOptional: 'Public repository detected. PAT is optional (read-only mode).',
 		remotePatWarning:
 			'Without a token, loading is significantly slower due to API limits. Add a PAT for instant speeds.',
@@ -131,6 +145,7 @@ export const en = {
 			`Restore Last Session: Re-grant permission to ${params.folder}`,
 		restoreSessionBody:
 			'Your browser dropped permissions for the local folder on reload. Click here to re-grant access.',
+		restoreSessionAction: 'Restore access',
 		fsaUnavailable:
 			'Your browser does not support the File System Access API. Use Chrome, Edge, Brave, Arc, Opera, or Vivaldi for Local Edit Mode.',
 
@@ -143,21 +158,22 @@ export const en = {
 		howItWorks: {
 			title: 'How it works',
 			pickFolder: {
-				title: '1. Select Local Directory',
-				body: 'Leverage the File System Access API to mount a local repository. According to security best practices, 100% of your data remains strictly on your local machine with zero data exfiltration.'
+				title: 'Open your workspace',
+				body: 'Choose a local folder or connect a Git repository.'
 			},
 			browse: {
-				title: '2. Analyze Repository Data',
-				body: 'Visualize issues through Kanban, Gantt, and List interfaces. Industry studies demonstrate that structured Git-native tracking increases issue resolution efficiency by up to 37%.'
+				title: 'See work in context',
+				body: 'Switch between List, Kanban, and Gantt as you work.'
 			},
 			edit: {
-				title: '3. Immutable Markdown Commits',
-				body: 'All mutations are persisted directly to disk as standard Markdown files. This decentralized architecture ensures zero vendor lock-in and 100% cryptographic integrity of your project history.'
+				title: 'Keep your Markdown',
+				body: 'Issues are stored as Markdown alongside your code.'
 			}
 		}
 	},
 
 	editToolbar: {
+		actions: 'Actions',
 		newIssue: '+ New',
 		importIssue: 'Import .md',
 		importIssueFailed: (params: Params) => `Failed to import: ${params.msg}`,
@@ -231,11 +247,16 @@ export const en = {
 			preview: 'Preview'
 		},
 		closeAria: 'Close editor',
+		titleAria: 'Issue title',
+		status: 'Status',
+		assignee: 'Assignee',
 		sectionsAria: 'Sections',
 		noSectionsEdit: 'No sections to edit.',
 		noSectionsPreview: 'No sections to preview.',
 		deleteTooltip: 'Move to trash',
 		unsaved: 'Unsaved changes',
+		sharedUnsaved: 'Shared draft · Unsaved',
+		leaveSharedDraft: 'Leave shared draft',
 		remoteUnsavedEditsWarning:
 			'Another user has unsaved edits on this issue. Their changes will be included when either of you saves.',
 		footerClose: 'Close'
@@ -307,6 +328,7 @@ export const en = {
 	},
 
 	list: {
+		pageCount: (params: Params) => `Page ${params.page} of ${params.total}`,
 		countPill: (params: Params) =>
 			`${params.filtered} of ${params.total} ${params.total === 1 ? 'item' : 'items'}`,
 		sortLabel: (params: Params) => `Sort: ${params.key} (${params.dir})`,
@@ -324,7 +346,14 @@ export const en = {
 	},
 
 	kanban: {
-		cardAria: (params: Params) => `Item ${params.id}: ${params.title} in column ${params.col}`,
+		cardAria: (params: Params) =>
+			`Item ${params.id}: ${params.title} in column ${params.col}. Assignee: ${params.owner}`,
+		columnNavigation: 'Board columns',
+		columnCount: (params: Params) => `${params.n} ${params.n === 1 ? 'column' : 'columns'}`,
+		previousColumns: 'Previous columns',
+		nextColumns: 'Next columns',
+		density: 'Board density',
+		densityOptions: { compact: 'Compact', standard: 'Standard', roomy: 'Spacious' },
 		pickedUp: (params: Params) =>
 			`Picked up item ${params.id}. Use arrow keys to move, Space or Enter to drop, Escape to cancel.`,
 		dropped: (params: Params) => `Dropped item ${params.id} in column ${params.col}`,
@@ -336,8 +365,14 @@ export const en = {
 	},
 
 	gantt: {
+		navigation: 'Timeline navigation',
+		previous: 'Earlier dates',
+		next: 'Later dates',
+		zoom: 'Timeline zoom',
+		fit: 'Fit schedule',
+		today: 'Today',
 		emptyTitle: 'No items are scheduled yet',
-		emptyBody: 'Add start and end dates to items in the Editor to see them on the Gantt.',
+		emptyBody: 'The timeline shows items with a start date and either an end date or a duration.',
 		ariaLabel: 'Gantt timeline',
 		roleDescription: 'gantt timeline',
 		barAria: (params: Params) => `Item ${params.id}: ${params.title}`,
@@ -345,8 +380,7 @@ export const en = {
 			`Status ${params.status}, type ${params.type}, group ${params.group}. ` +
 			`Starts ${params.start ?? 'unknown'}, ` +
 			(params.end ? `ends ${params.end}.` : `duration ${params.duration ?? '?'} days.`),
-		truncation: '…',
-		fallbackSummary: 'Textual fallback (NFR-4 accessibility)',
+		fallbackSummary: 'Schedule table',
 		fallbackEmpty: 'No items match the current filter.',
 		fallbackNotScheduled: 'Not scheduled',
 		fallbackHeaders: {
@@ -362,20 +396,36 @@ export const en = {
 	},
 
 	filter: {
+		assigneeLabel: 'Assignee',
+		moreFilters: 'Filters',
+		allStatuses: 'Any status',
+		allTypes: 'Any type',
+		anyone: 'Anyone',
+		allSprints: 'Any sprint',
+		sprintLabel: 'Sprint',
+		labelLabel: 'Label',
+		createdLabel: 'Created',
+		updatedLabel: 'Updated',
+		activeLabel: 'Applied filters',
+		help: 'Narrow your results. Changes apply immediately.',
+		chip: (params: Params) => `${params.label}: ${params.value}`,
+		dateChip: (params: Params) => `${params.label}: ${params.from} – ${params.to}`,
+		remove: (params: Params) => `Remove filter: ${params.name}`,
 		searchLabel: 'Search',
-		searchPlaceholder: 'title or section body…',
+		searchPlaceholder: 'Search by title, content or ID…',
+		graphSearchPlaceholder: 'Search title or content…',
 		statusLabel: 'Status',
-		statusCategoryLabel: 'State',
-		statusCategoryOpen: 'Open',
-		statusCategoryClosed: 'Closed',
+		statusCategoryLabel: 'Completion',
+		statusCategoryOpen: 'Not completed',
+		statusCategoryClosed: 'Completed or cancelled',
 		typeLabel: 'Type',
 		typePlaceholder: 'bug, task…',
-		clearButton: 'Clear',
+		clearButton: 'Clear filters',
 		sprintPlaceholder: 'e.g. Sprint-1',
-		viewLevel: 'View Level (Group By)',
-		flat: 'Flat',
-		groupBySprint: 'Group by Sprint',
-		groupByEpic: 'Group by Epic'
+		viewLevel: 'Group by',
+		flat: 'No grouping',
+		groupBySprint: 'Sprint',
+		groupByEpic: 'Epic'
 	},
 
 	theme: {
@@ -418,6 +468,12 @@ export const en = {
 		selectFrameworkAria: (params: Params) => `Select framework ${params.name}`,
 		frameworkIncludes: (params: Params) =>
 			`Includes ${params.templates} templates · ${params.statuses} statuses`,
+		presetCount: (params: Params) => `${params.n} available presets`,
+		previewTitle: 'Preset preview',
+		aboutPreset: 'About this preset',
+		previewEmpty: 'Choose a preset to see the statuses and issue types it installs.',
+		previewStatuses: 'Statuses',
+		previewTypes: 'Issue types',
 		recommended: 'Recommended'
 	},
 	sprint: {
