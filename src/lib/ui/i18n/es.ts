@@ -175,6 +175,7 @@ export const es: Translations = {
 	},
 
 	editToolbar: {
+		actions: 'Acciones',
 		newIssue: '+ Nuevo',
 		importIssue: 'Importar .md',
 		importIssueFailed: (params: Params) => `Error al importar: ${params.msg}`,
@@ -380,7 +381,8 @@ export const es: Translations = {
 		fit: 'Ajustar al rango',
 		today: 'Hoy',
 		emptyTitle: 'Aún no hay elementos programados',
-		emptyBody: 'Añade fechas de inicio y fin a los elementos en el Editor para verlos en el Gantt.',
+		emptyBody:
+			'La línea de tiempo muestra elementos con fecha de inicio y fecha de fin o duración.',
 		ariaLabel: 'Línea de tiempo Gantt',
 		roleDescription: 'línea de tiempo gantt',
 		barAria: (params: Params) => `Elemento ${params.id}: ${params.title}`,

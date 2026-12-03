@@ -27,7 +27,7 @@
 
 <div
 	role="status"
-	class="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-background p-12 text-center {extraClass}"
+	class="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-background px-4 py-8 text-center sm:px-8 sm:py-12 {extraClass}"
 >
 	<svg
 		aria-hidden="true"
@@ -44,9 +44,9 @@
 			d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2Z"
 		/>
 	</svg>
-	<h2 class="mt-2 font-display text-xl text-foreground">{title}</h2>
+	<h2 class="mt-2 max-w-[32ch] font-display text-xl text-balance text-foreground">{title}</h2>
 	{#if body}
-		<p class="max-w-md text-base text-muted-foreground">{body}</p>
+		<p class="w-full max-w-[42ch] text-base text-muted-foreground">{body}</p>
 	{/if}
 	{#if action}
 		<Button class="mt-4" onclick={action.onselect}>

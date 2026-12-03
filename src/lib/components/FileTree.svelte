@@ -77,7 +77,7 @@
 		{#if node.type === 'folder'}
 			{@const isExpanded = expandedState[node.path]}
 			<button
-				class="flex flex-1 items-center gap-2 py-1.5 text-sm text-foreground"
+				class="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-1.5 text-sm text-foreground lg:min-h-9"
 				style="padding-left: {depth * 1 + 0.5}rem;"
 				onclick={() => toggleFolder(node.path)}
 			>
@@ -89,13 +89,14 @@
 				<span class="truncate font-medium">{node.name}</span>
 			</button>
 			{#if nodeAction}
-				<div class="flex items-center opacity-0 transition-opacity group-hover:opacity-100">
+				<div class="node-actions flex items-center transition-opacity">
 					{@render nodeAction(node)}
 				</div>
 			{/if}
 		{:else}
 			<button
-				class="flex flex-1 items-center gap-2 py-1.5 text-sm {selected === node.path
+				class="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-1.5 text-sm lg:min-h-9 {selected ===
+				node.path
 					? 'rounded-md bg-primary/10 font-bold text-primary'
 					: 'text-foreground'}"
 				style="padding-left: {depth * 1 + 0.5}rem;"
@@ -105,7 +106,7 @@
 				<span class="truncate">{node.name}</span>
 			</button>
 			{#if nodeAction}
-				<div class="flex items-center opacity-0 transition-opacity group-hover:opacity-100">
+				<div class="node-actions flex items-center transition-opacity">
 					{@render nodeAction(node)}
 				</div>
 			{/if}
@@ -123,3 +124,11 @@
 		{@render renderNode(node, 0)}
 	{/each}
 </div>
+
+<style>
+	@media (hover: hover) and (pointer: fine) {
+		.group:not(:hover):not(:focus-within) .node-actions {
+			opacity: 0;
+		}
+	}
+</style>

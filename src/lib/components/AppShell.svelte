@@ -42,12 +42,7 @@
 	const stores = getStores();
 	const showLeftRail = $derived(mode === 'local' || mode === 'remote');
 	const isNarrow = new MediaQuery('(width < 48rem)');
-	const mobileWorkspaceOpen = $derived(
-		showLeftRail &&
-			isNarrow.current &&
-			stores.ui.mobileNavOpen &&
-			['list', 'kanban', 'gantt'].includes(stores.view.view)
-	);
+	const mobileWorkspaceOpen = $derived(showLeftRail && isNarrow.current && stores.ui.mobileNavOpen);
 	const hasIntegrityWarnings = $derived(stores.issues.integrityWarnings.length > 0);
 </script>
 
@@ -58,12 +53,12 @@
 
 	{#if showLeftRail}
 		<div class="flex flex-1">
-			<LeftRail modal={mobileWorkspaceOpen} />
+			<LeftRail modal={mobileWorkspaceOpen} inert={isNarrow.current && !mobileWorkspaceOpen} />
 			<main
 				id="main-canvas"
 				data-testid="main-canvas"
 				inert={mobileWorkspaceOpen}
-				class="relative flex-1 overflow-y-auto"
+				class="relative min-w-0 flex-1 overflow-y-auto"
 			>
 				{#if hasIntegrityWarnings}
 					<IntegrityWarningBanner />

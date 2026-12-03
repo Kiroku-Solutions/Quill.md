@@ -44,19 +44,22 @@ describe('Gantt timeline', () => {
 		expect(chart.textContent).toContain('task');
 	});
 
-	it.each([390, 768, 1440])('separates ticks and fits the viewport at %i px', async (width) => {
-		await page.viewport(width, 800);
-		render(GanttView);
-		const ticks = [
-			...document.querySelectorAll<SVGTextElement>('[data-testid="gantt-ruler"] text')
-		];
-		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
-		expect(ticks.length).toBeGreaterThan(1);
-		for (let i = 1; i < ticks.length; i++) {
-			const previous = ticks[i - 1].getBBox();
-			expect(ticks[i].getBBox().x).toBeGreaterThan(previous.x + previous.width);
+	it.each([320, 390, 768, 1440])(
+		'separates ticks and fits the viewport at %i px',
+		async (width) => {
+			await page.viewport(width, 800);
+			render(GanttView);
+			const ticks = [
+				...document.querySelectorAll<SVGTextElement>('[data-testid="gantt-ruler"] text')
+			];
+			expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+			expect(ticks.length).toBeGreaterThan(1);
+			for (let i = 1; i < ticks.length; i++) {
+				const previous = ticks[i - 1].getBBox();
+				expect(ticks[i].getBBox().x).toBeGreaterThan(previous.x + previous.width);
+			}
 		}
-	});
+	);
 
 	it('opens the scheduled item from the keyboard and the textual table', async () => {
 		render(GanttView);

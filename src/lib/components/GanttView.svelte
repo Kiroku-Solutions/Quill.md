@@ -32,7 +32,7 @@
 	const chartId = $props.id();
 	const zoom = $derived(zoomLevels[zoomIndex]);
 	const zoomLabel = $derived(new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(zoom));
-	const svgWidth = $derived(Math.ceil(Math.max(320, viewport) * zoom));
+	const svgWidth = $derived(Math.ceil((viewport || 320) * zoom));
 	const maxScroll = $derived(Math.max(0, svgWidth - viewport));
 	const statuses = $derived(config.config?.statuses);
 
@@ -230,7 +230,7 @@
 	{#if !bars.length}
 		<EmptyState
 			title={t(undated.length ? 'gantt.emptyTitle' : 'gantt.fallbackEmpty')}
-			body={t('gantt.emptyBody')}
+			body={undated.length ? t('gantt.emptyBody') : undefined}
 		/>
 	{:else}
 		<div class="timeline-controls">

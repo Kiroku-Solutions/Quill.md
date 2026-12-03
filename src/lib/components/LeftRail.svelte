@@ -23,7 +23,7 @@
 	import { getStores, type View } from '$lib/state';
 
 	const stores = getStores();
-	let { modal = false }: { modal?: boolean } = $props();
+	let { modal = false, inert = false }: { modal?: boolean; inert?: boolean } = $props();
 	let rail: HTMLElement | undefined = $state();
 
 	const warningCount = $derived(stores.issues.integrityWarnings.length);
@@ -53,8 +53,15 @@
 		}
 		if (event.key !== 'Tab') return;
 		const controls = Array.from(
-			rail.querySelectorAll<HTMLElement>('button:not(:disabled), summary')
-		).filter((control) => control.getClientRects().length > 0);
+			rail.querySelectorAll<HTMLElement>(
+				'button, summary, a[href], input, select, textarea, [tabindex]'
+			)
+		).filter(
+			(control) =>
+				control.tabIndex >= 0 &&
+				!control.matches(':disabled') &&
+				control.getClientRects().length > 0
+		);
 		const first = controls[0];
 		const last = controls.at(-1);
 		if (event.shiftKey && document.activeElement === first) {
@@ -81,7 +88,7 @@
 
 <svelte:window onkeydown={onRailKeydown} />
 
-{#if mobileOpen}
+{#if modal}
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
@@ -92,24 +99,30 @@
 
 <aside
 	bind:this={rail}
-	id={stores.view.view === 'graph' ? undefined : 'workspace-sidebar'}
+	{inert}
+	id="workspace-sidebar"
 	data-testid="leftrail"
 	role={modal ? 'dialog' : undefined}
 	aria-modal={modal || undefined}
 	aria-label={t('leftrail.ariaLabel')}
-	class="fixed top-0 bottom-0 left-0 z-50 flex h-screen w-[var(--leftrail-width)] shrink-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border-r border-border bg-surface p-4 transition-transform duration-[var(--motion-base)] ease-out md:sticky md:top-[var(--topbar-height)] md:z-20 md:h-[calc(100vh-var(--topbar-height))] {showInlineFilters
+	class="fixed top-0 bottom-0 left-0 z-50 flex h-dvh w-[min(var(--leftrail-width),calc(100vw-2rem))] shrink-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border-r border-border bg-surface p-4 transition-transform duration-[var(--motion-base)] ease-out md:sticky md:top-[var(--topbar-height)] md:z-20 md:h-[calc(100vh-var(--topbar-height))] {showInlineFilters
 		? 'gap-1 px-3 md:w-[13.25rem] md:py-4'
 		: 'gap-4'} {mobileOpen
 		? 'translate-x-0 shadow-2xl'
 		: '-translate-x-full md:shadow-none'} {stores.ui.sidebarCollapsed
 		? 'md:hidden'
-		: 'md:translate-x-0'} {showInlineFilters && !mobileOpen ? 'invisible md:visible' : ''}"
+		: 'md:translate-x-0'} {!mobileOpen ? 'invisible md:visible' : ''}"
 >
 	<div class="flex items-center gap-2 md:hidden">
 		<h2 class="flex-1 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
 			{t('leftrail.viewsHeading')}
 		</h2>
-		<IconButton label={t('common.close')} data-workspace-close onclick={closeMobileNav}>
+		<IconButton
+			label={t('common.close')}
+			class="size-11"
+			data-workspace-close
+			onclick={closeMobileNav}
+		>
 			<PanelLeftClose class="h-4 w-4" aria-hidden="true" />
 		</IconButton>
 	</div>
@@ -210,6 +223,9 @@
 </aside>
 
 <style>
+	:global(html:has(#workspace-sidebar[aria-modal='true'])) {
+		overflow: hidden;
+	}
 	.rail-entry {
 		display: flex;
 		align-items: center;

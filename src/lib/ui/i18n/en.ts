@@ -173,6 +173,7 @@ export const en = {
 	},
 
 	editToolbar: {
+		actions: 'Actions',
 		newIssue: '+ New',
 		importIssue: 'Import .md',
 		importIssueFailed: (params: Params) => `Failed to import: ${params.msg}`,
@@ -371,7 +372,7 @@ export const en = {
 		fit: 'Fit schedule',
 		today: 'Today',
 		emptyTitle: 'No items are scheduled yet',
-		emptyBody: 'Add start and end dates to items in the Editor to see them on the Gantt.',
+		emptyBody: 'The timeline shows items with a start date and either an end date or a duration.',
 		ariaLabel: 'Gantt timeline',
 		roleDescription: 'gantt timeline',
 		barAria: (params: Params) => `Item ${params.id}: ${params.title}`,

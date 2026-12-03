@@ -121,9 +121,9 @@
 			<div class="mr-1 -ml-2 flex-shrink-0 {stores.ui.sidebarCollapsed ? '' : 'md:hidden'}">
 				<IconButton
 					label={t('topbar.toggleMobileNav')}
-					id={isGraphWorkspace ? undefined : 'workspace-menu-toggle'}
-					aria-controls={isGraphWorkspace ? undefined : 'workspace-sidebar'}
-					aria-expanded={isGraphWorkspace ? undefined : stores.ui.mobileNavOpen}
+					id="workspace-menu-toggle"
+					aria-controls="workspace-sidebar"
+					aria-expanded={stores.ui.mobileNavOpen}
 					onclick={() => {
 						if (typeof window !== 'undefined' && window.innerWidth >= 768) {
 							stores.ui.toggleSidebarCollapsed();

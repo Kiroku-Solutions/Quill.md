@@ -85,7 +85,12 @@ vi.mock('$lib/adapters', () => ({
 // minimal `StoreGraph` contract that AppShell, TopBar, LeftRail, and
 // IntegrityWarningBanner actually read at runtime.
 
-function buildStub(opts: { integrityCount: number; activeHandleName?: string }): StoreGraph {
+function buildStub(opts: {
+	integrityCount: number;
+	activeHandleName?: string;
+	view?: StoreGraph['view']['view'];
+	mobileNavOpen?: boolean;
+}): StoreGraph {
 	const integrityWarnings = Array.from({ length: opts.integrityCount }, (_, i) => ({
 		issue: { id: i + 1, integrityWarning: true }
 	}));
@@ -199,7 +204,7 @@ function buildStub(opts: { integrityCount: number; activeHandleName?: string }):
 			parse: () => {}
 		},
 		view: {
-			view: 'list',
+			view: opts.view ?? 'list',
 			setView: () => {}
 		},
 		theme: {
@@ -210,7 +215,7 @@ function buildStub(opts: { integrityCount: number; activeHandleName?: string }):
 		},
 		ui: {
 			settingsOpen: false,
-			mobileNavOpen: false,
+			mobileNavOpen: opts.mobileNavOpen ?? false,
 			openMobileNav: () => {},
 			closeMobileNav: () => {},
 			toggleMobileNav: () => {},
@@ -271,6 +276,26 @@ describe('AppShell — three-region layout', () => {
 		await expect.element(page.getByTestId('topbar')).toBeInTheDocument();
 		await expect.element(page.getByTestId('main-canvas')).toBeInTheDocument();
 		await expect.element(page.getByTestId('leftrail')).toBeInTheDocument();
+	});
+
+	it('keeps the closed drawer out of focus in secondary views on narrow screens', async () => {
+		await page.viewport(320, 720);
+		activeStub = buildStub({ integrityCount: 0, view: 'wiki' });
+		render(AppShell, { mode: 'remote' });
+		expect(page.getByTestId('leftrail').element().hasAttribute('inert')).toBe(true);
+		await expect.element(page.getByRole('button', { name: 'Toggle mobile menu' })).toBeVisible();
+		await page.viewport(1440, 900);
+	});
+
+	it('makes the narrow drawer modal and focuses its close control in planning views', async () => {
+		await page.viewport(390, 844);
+		activeStub = buildStub({ integrityCount: 0, view: 'sprint', mobileNavOpen: true });
+		render(AppShell, { mode: 'local' });
+		const drawer = page.getByRole('dialog', { name: 'Navigation' });
+		const close = drawer.getByRole('button', { name: 'Close', exact: true });
+		await expect.poll(() => document.activeElement).toBe(close.element());
+		expect(page.getByTestId('main-canvas').element().hasAttribute('inert')).toBe(true);
+		await page.viewport(1440, 900);
 	});
 
 	it('shows the Local mode badge in the TopBar for local mode', async () => {
