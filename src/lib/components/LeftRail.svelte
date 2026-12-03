@@ -7,8 +7,8 @@
 	    border (`border-base-300`) on a `bg-base-200` surface.
 	  - Contains the view switcher (List / Kanban / Gantt / Graph) as a
 	    vertical list, wired to `viewStore.view`.
-	  - Embeds the existing `FilterBar` component inside a collapsible
-	    panel.
+	  - Keeps navigation geometry and category placement consistent in every view.
+	  - Shows secondary-view filters below the shared navigation.
 	  - Shows the integrity warning count as a clickable badge.
 	  - A "Collapse" toggle hides the sidebar entirely on desktop, leaving
 	    a hamburger menu on the TopBar to restore it.
@@ -105,9 +105,7 @@
 	role={modal ? 'dialog' : undefined}
 	aria-modal={modal || undefined}
 	aria-label={t('leftrail.ariaLabel')}
-	class="fixed top-0 bottom-0 left-0 z-50 flex h-dvh w-[min(var(--leftrail-width),calc(100vw-2rem))] shrink-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border-r border-border bg-surface p-4 transition-transform duration-[var(--motion-base)] ease-out md:sticky md:top-[var(--topbar-height)] md:z-20 md:h-[calc(100vh-var(--topbar-height))] {showInlineFilters
-		? 'gap-1 px-3 md:w-[13.25rem] md:py-4'
-		: 'gap-4'} {mobileOpen
+	class="fixed top-0 bottom-0 left-0 z-50 flex h-dvh w-[min(var(--leftrail-width),calc(100vw-2rem))] shrink-0 flex-col gap-1 overflow-x-hidden overflow-y-auto overscroll-contain border-r border-border bg-surface px-3 py-4 transition-transform duration-[var(--motion-base)] ease-out md:sticky md:top-[var(--topbar-height)] md:z-20 md:h-[calc(100vh-var(--topbar-height))] {mobileOpen
 		? 'translate-x-0 shadow-2xl'
 		: '-translate-x-full md:shadow-none'} {stores.ui.sidebarCollapsed
 		? 'md:hidden'
@@ -156,10 +154,6 @@
 	{/snippet}
 
 	{@render viewButtons(['list', 'kanban', 'gantt', 'graph'])}
-	{#if !showInlineFilters && stores.templates.templates.length > 0}
-		<h2 class="rail-heading">{t('leftrail.trackersHeading')}</h2>
-		{@render trackerButtons()}
-	{/if}
 
 	{#snippet trackerButtons()}
 		<div class="flex flex-col gap-1">
@@ -185,13 +179,13 @@
 		</div>
 	{/snippet}
 
-	<h2 class={showInlineFilters ? 'sr-only' : 'rail-heading'}>{t('leftrail.planningHeading')}</h2>
+	<h2 class="sr-only">{t('leftrail.planningHeading')}</h2>
 	{@render viewButtons(['backlog', 'sprint'])}
 
-	<h2 class={showInlineFilters ? 'sr-only' : 'rail-heading'}>{t('leftrail.docsHeading')}</h2>
+	<h2 class="sr-only">{t('leftrail.docsHeading')}</h2>
 	{@render viewButtons(['wiki', 'adr', 'todo'])}
 
-	{#if showInlineFilters && stores.templates.templates.length > 0}
+	{#if stores.templates.templates.length > 0}
 		<details class="mt-4 border-t border-border pt-2">
 			<summary class="rail-entry category-toggle">
 				{t('leftrail.trackersHeading')}
@@ -223,6 +217,10 @@
 </aside>
 
 <style>
+	aside {
+		scrollbar-gutter: stable;
+	}
+
 	:global(html:has(#workspace-sidebar[aria-modal='true'])) {
 		overflow: hidden;
 	}
@@ -254,15 +252,6 @@
 	.rail-entry.category-toggle {
 		display: list-item;
 		align-content: center;
-	}
-	.rail-heading {
-		margin-top: 1rem;
-		padding-inline: 0.75rem;
-		color: var(--muted-foreground);
-		font-size: 0.6875rem;
-		font-weight: 700;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
 	}
 	@media (width >= 48rem) {
 		.rail-entry {
