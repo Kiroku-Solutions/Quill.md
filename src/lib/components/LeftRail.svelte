@@ -32,7 +32,6 @@
 	);
 
 	const mobileOpen = $derived(stores.ui.mobileNavOpen);
-	const showInlineFilters = $derived(['list', 'kanban', 'gantt'].includes(stores.view.view));
 	function closeMobileNav() {
 		const restoreFocus = modal;
 		stores.ui.closeMobileNav();
@@ -208,11 +207,11 @@
 		</button>
 	{/if}
 
-	{#if !showInlineFilters}
+	{#if stores.view.view === 'graph'}
 		<h2 class="mt-4 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
 			{t('leftrail.filtersHeading')}
 		</h2>
-		<FilterBar />
+		<FilterBar compact />
 	{/if}
 </aside>
 
