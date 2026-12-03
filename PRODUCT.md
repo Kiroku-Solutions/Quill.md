@@ -1,4 +1,47 @@
+<!-- impeccable:product-schema 1 -->
+
 # quill\.md
+
+## Users
+
+quill\.md serves solo developers and small software teams who want project work to remain reviewable, portable, and versioned with the repository that owns it. The primary interaction is a responsive web application; it is not a native mobile app.
+
+## Product Purpose
+
+Quill keeps issues as plain Markdown inside a repository while providing a focused workspace for authoring, filtering, planning, and reviewing them. Local mode provides filesystem-backed editing where the browser grants folder access. Remote mode lets users inspect repository issues and, when the provider credentials and branch permissions allow it, edit and commit through the configured provider strategy.
+
+## Positioning
+
+Quill is a repository-native issue workspace: lighter and more portable than a hosted tracker, but more structured and visual than editing Markdown files by hand. Git remains the source of truth; Quill is the interface around that source.
+
+## Operating Context
+
+- **Platform:** web
+- **Storage model:** `.quill.md/` configuration, templates, and issue files live in the user’s repository.
+- **Local access:** browser File System Access API support determines whether a folder can be opened for local CRUD.
+- **Remote access:** GitHub and GitLab provider strategies use repository APIs; read-only access remains supported, while editing depends on authentication, branch configuration, and provider permissions.
+- **Responsive use:** the workspace adapts to narrow touch screens for browsing and planning. Capabilities that require a local folder or provider write permission remain capability-gated rather than being implied by viewport size.
+
+## Capabilities and Constraints
+
+- Issue authoring, validation, Markdown rendering, relations, integrity checks, filtering, List, Kanban, Gantt, Graph, backlog, sprint planning, wiki, ADR, and to-do surfaces are driven by repository data and project configuration.
+- Local folder CRUD is available only when the browser grants the required filesystem capability.
+- Remote editing is available only when the selected provider strategy, credentials, branch, and permissions support it; otherwise the app presents a read-only workspace.
+- Optional shared editing may be enabled through the project’s collaboration relay. It is not required for the static application or repository workflow.
+- Graph implementations are an established product surface and are intentionally kept separate from visual redesign work.
+
+## Evidence on Hand
+
+- [`docs/ers.md`](./docs/ers.md) defines the repository schema, local/remote modes, provider strategies, and view requirements.
+- [`docs/provider-strategy-migration.md`](./docs/provider-strategy-migration.md) and [`docs/octokit-migration.md`](./docs/octokit-migration.md) document the current remote transport direction.
+- The repository’s `promo/` reference material and [`docs/superpowers/plans/2026-12-02-promo-ui.md`](./docs/superpowers/plans/2026-12-02-promo-ui.md) are the visual authority for the current UI polish effort.
+
+## Product Principles
+
+- **Repository first:** Git and Markdown remain portable, inspectable, and authoritative.
+- **Capability honest:** the interface exposes actions only when the browser, provider, and permissions can support them.
+- **Calm density:** planning views should make status, ownership, dates, and relationships legible without visual noise.
+- **Accessible by default:** keyboard, touch, responsive layout, and non-color signals are part of every workflow.
 
 > **A markdown-based, local-first issue tracker that travels with your repository.**
 
@@ -16,9 +59,9 @@
 
 quill\.md is a free, open-source **client-side-only** web app for managing project issues that live **inside your Git repository as plain Markdown files**. There is no server, no database, no third-party SaaS, no telemetry. You author issues through a Svelte-powered editor, browse them through List / Kanban / Gantt panels, and version-control them with your normal Git workflow.
 
-- **Two operating modes.** Full local CRUD in Chromium (via the File System Access API) + read-only remote browsing in any modern browser (via `isomorphic-git` partial clone).
+- **Two operating modes.** Full local CRUD where the browser grants File System Access, plus provider-backed remote browsing or editing according to credentials and permissions.
 - **Schema lives in your repo.** `.quill.md/config.json` and `.quill.md/templates/*.json` are per-project.
-- **Zero attack surface.** No backend, no analytics, content-hashed, CSP / SRI / Trusted Types hardened.
+- **Small trust surface.** No first-party application backend or analytics; provider requests, configured relays, and browser capabilities remain explicit boundaries.
 - **Accessibility-first.** WCAG 2.1 AA across every surface, full keyboard navigation, screen-reader friendly.
 - **1025 tests passing, 0 advisories, pnpm audit clean.**
 
@@ -120,15 +163,15 @@ You click **"Open local folder"** and pick a directory. The app gets read-write 
 
 The folder handle is held by the browser; you commit your changes through your own Git workflow.
 
-### Remote Read-Only Mode _(any modern browser)_
+### Remote Mode _(modern browsers; access is capability-gated)_
 
-You point the app at a public or private Git repo URL. It uses [isomorphic-git][iso-git] to perform a **partial clone** of just the `.quill.md/` subtree — no other code is downloaded — and renders the issues through the same three views, but **read-only**:
+You point the app at a public or private Git repository. The configured GitHub or GitLab provider strategy loads the `.quill.md/` data and renders it through the same workspace views. The mode is read-only when credentials or permissions do not allow writes; with valid edit access, the app can use the configured branch and provider workflow for repository-backed changes:
 
-- Kanban drag-and-drop is rendered but inert (visual only)
-- The editor opens in preview mode only
-- "New issue", "Save", and "Delete" are hidden
+- Kanban drag-and-drop and editor actions are enabled only when the current session has write capability
+- Read-only sessions keep destructive and write actions hidden or disabled
+- Provider, branch, authentication, and permission errors remain visible instead of being treated as local-edit failures
 
-The cache lives in IndexedDB. A **Refresh** command re-fetches deltas. PATs are passed through `onAuth` and dropped the moment the fetch returns.
+The cache lives in IndexedDB. A **Refresh** command re-fetches the current provider state. Credentials remain outside issue files and URLs, subject to the active provider strategy’s browser session boundary.
 
 [fsa]: https://developer.mozilla.org/en-US/docs/Web/API/File_System_Access_API
 [iso-git]: https://isomorphic-git.org
@@ -265,17 +308,17 @@ This is a first-class concern, not an afterthought. See [`docs/current-project-s
 
 ---
 
-## Browser support
+## Browser support and responsive behavior
 
-| Browser            | Local Edit Mode | Remote Read-Only Mode |
-| ------------------ | --------------- | --------------------- |
-| Chrome (latest 2)  | ✅ Supported    | ✅ Supported          |
-| Edge (latest 2)    | ✅ Supported    | ✅ Supported          |
-| Firefox (latest 2) | ❌ No FSA       | ✅ Supported          |
-| Safari (latest 2)  | ❌ No FSA       | ✅ Supported          |
-| Mobile browsers    | ❌ Not in v1    | ❌ Not in v1          |
+| Browser            | Local Edit Mode                         | Remote Mode                                               |
+| ------------------ | --------------------------------------- | --------------------------------------------------------- |
+| Chrome (latest 2)  | ✅ Supported                            | ✅ Supported                                              |
+| Edge (latest 2)    | ✅ Supported                            | ✅ Supported                                              |
+| Firefox (latest 2) | ❌ No FSA                               | ✅ Supported                                              |
+| Safari (latest 2)  | ❌ No FSA                               | ✅ Supported                                              |
+| Mobile browsers    | Capability-gated (folder access varies) | ✅ Responsive browsing; writes depend on provider support |
 
-The hard dependency is the **File System Access API**, which is currently Chromium-only. Remote Read-Only Mode works in any modern browser because it goes through `fetch` and IndexedDB.
+The hard dependency for local folder CRUD is the **File System Access API**, which is currently strongest in Chromium-based browsers. Remote browsing is designed for modern browsers through provider APIs and IndexedDB. Responsive layouts support narrow touch screens, but browser capability and provider permissions still determine which actions are available.
 
 ---
 
@@ -363,8 +406,7 @@ quill\.md is **not** trying to be:
 
 - **A full project management suite.** No time tracking, no estimates, no sprints, no capacity planning. If you need those, link out to your existing tooling.
 - **A replacement for GitHub Issues at scale.** GitHub Issues has moderation, spam filtering, cross-repo search, and a million integrations we don't.
-- **A real-time collaboration tool.** quill\.md is single-user at the editor level. For multi-user, use Git + pull requests like you already do.
-- **A mobile app.** Mobile is explicitly out of scope for v1 (NFR-5). The Remote Mode is responsive enough to read on a phone, but the editor expects a desktop browser.
+- **A native mobile app.** The product is a responsive web application. Mobile browsers can browse and plan within their available capabilities; native packaging is outside the product scope.
 - **A SaaS.** quill\.md is fully open source, runs entirely client-side, and has no first-party server. If you want to self-host, you can; if you don't, you can use a public static host.
 - **A migration tool from Jira/Linear/Notion.** The data model is too different to be a drop-in. If you want to move from a hosted tracker, plan on a one-off script.
 
@@ -393,7 +435,7 @@ See [`docs/current-project-status.md`](./docs/current-project-status.md) for the
 GitHub Issues is great — use it if it works for you. quill\.md is for people who want their issues to _live in their repo_ — diffable, mergeable, offline-capable, private by default, and not at the mercy of a third party's pricing or uptime.
 
 **Q: Can I sync between Local and Remote modes?**
-Not in v1. Local Mode writes to disk; Remote Mode is read-only by design. The intended workflow: edit in Local Mode, commit, push; read in Remote Mode in any browser (including on a phone).
+Yes, when the same repository and provider permissions are available. Local Mode writes through the browser’s folder capability; Remote Mode reads or writes through the configured provider strategy. A read-only session remains a safe fallback when editing is not permitted.
 
 **Q: Does it work offline?**
 Local Mode — yes, fully offline once the page is loaded. Remote Mode — no, it needs the Git provider to be reachable.
@@ -401,8 +443,8 @@ Local Mode — yes, fully offline once the page is loaded. Remote Mode — no, i
 **Q: What happens if I edit an issue file in vim?**
 The next time the app loads it, you'll see a non-blocking banner: _"this file was modified outside quill\.md"_. You can still read it, edit it in the app, and save — the integrity hash is recomputed and the warning clears on the next save.
 
-**Q: Is there a mobile app?**
-Not in v1. See "Non-goals".
+**Q: Does it work on a phone?**
+The web workspace is responsive for mobile browsing and planning. Folder-backed local editing and provider writes depend on the browser and account capabilities available on that device.
 
 **Q: How is this different from other markdown issue trackers?**
 Most are either (a) Electron apps (heavier, not as portable), (b) editor plugins (locked to one editor), or (c) browser apps with a server component (you're back to trusting someone else). quill\.md is the only one that's a static SPA with two distinct operating modes (full local CRUD + read-only remote) and zero backend.
@@ -414,7 +456,7 @@ Yes — provide a Personal Access Token in Remote Mode. Local Mode uses your exi
 That's exactly why the CORS proxy exists. The default `https://cors.isomorphic-git.org` is free and public; you can also configure your own in `config.json`.
 
 **Q: Does it support multi-user editing in real time?**
-No — that's explicitly out of scope. quill\.md is single-user at the editor level. Multi-user happens through Git + pull requests like the rest of your code.
+The core repository workflow remains Git-based. Projects may enable the optional shared-editing relay, but it is not required for the static application and does not replace the repository as source of truth.
 
 **Q: What's the license?**
 See `LICENSE` if present. If absent, contact the maintainers — the project is intended to be open source.
