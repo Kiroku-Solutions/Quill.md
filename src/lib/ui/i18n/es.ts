@@ -245,7 +245,10 @@ export const es: Translations = {
 
 	collab: {
 		presenceAria: 'Usuarios conectados',
-		you: 'Tú'
+		you: 'Tú',
+		statusConnected: 'Sincronización activa',
+		statusConnecting: 'Conectando al servidor…',
+		statusDisconnected: 'Sin conexión en vivo'
 	},
 
 	editor: {
@@ -333,6 +336,23 @@ export const es: Translations = {
 		collabDisplayNamePlaceholder: 'Opcional (por defecto tu nombre)',
 		collabAdvisoryText:
 			'Cuando está habilitado, tu navegador se conecta al servidor Hocuspocus configurado vía WebSocket. El contenido del documento se transmite cifrado con TLS hacia tu servidor. Solo usuarios con un token válido pueden unirse a la sesión de colaboración.',
+		collabSaveButton: 'Guardar colaboración',
+		collabSaving: 'Guardando…',
+		collabSavedLocal: 'Configuración de colaboración guardada en .quill.md/config.json.',
+		collabSavedRemote: (params: Params) =>
+			`Configuración de colaboración guardada y subida a la rama "${params.branch}".`,
+		collabSaveError: (params: Params) => `No se pudo guardar la colaboración: ${params.msg}`,
+		collabUrlRequired: 'Ingresa la URL del servidor Hocuspocus antes de guardar.',
+		collabUrlInvalid: 'Ingresa una URL WebSocket válida (ej. wss://collab.myteam.com).',
+		collabUnsavedHint: 'Cambios sin guardar',
+		collabTestButton: 'Probar conexión',
+		collabTesting: 'Probando…',
+		collabTestSuccess: (params: Params) =>
+			`Conectado y sincronizado con ${params.url} (${params.ms} ms).`,
+		collabTestAuthFailed: (params: Params) =>
+			`Servidor accesible (${params.ms} ms), pero rechazó la autenticación (${params.reason}). En producción requiere un PAT válido (Modo Remoto).`,
+		collabTestUnreachable: (params: Params) =>
+			`No se pudo conectar con ${params.url} (${params.reason}). Verifica que el servidor esté activo y con TLS/WSS válido.`,
 		templatesHeading: 'Categorías (Plantillas)',
 		newTemplate: '+ Nueva'
 	},

@@ -313,7 +313,7 @@ describe('SettingsPanel', () => {
 		expect(clearCacheEl?.disabled).toBe(true);
 	});
 
-	it('renders collaboration settings and updates config on change', async () => {
+	it('renders collaboration settings and saves config explicitly via Save button', async () => {
 		let savedConfig: Config | null = null;
 		renderOpen({
 			hasLocalAdapter: true,
@@ -325,12 +325,14 @@ describe('SettingsPanel', () => {
 
 		await expect.element(page.getByTestId('settings-collab-enable')).toBeInTheDocument();
 		await expect.element(page.getByTestId('settings-collab-server')).toHaveValue('wss://test');
+		await expect.element(page.getByTestId('settings-collab-test')).toBeInTheDocument();
 
-		// Modify value and trigger blur
+		// Modify value and click explicit Save button
 		await page.getByTestId('settings-collab-server').fill('wss://new-server');
-		await page.getByTestId('settings-header').click();
+		await page.getByTestId('settings-collab-save').click();
 
 		expect((savedConfig as Config | null)?.collaboration?.server_url).toBe('wss://new-server');
+		await expect.element(page.getByTestId('settings-collab-save-status')).toBeInTheDocument();
 	});
 
 	it('does not render the panel when open is false', async () => {

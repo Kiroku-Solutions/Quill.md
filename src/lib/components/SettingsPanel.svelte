@@ -8,7 +8,8 @@
 -->
 <script lang="ts">
 	import { getStores } from '$lib/state';
-	import { Button, Card, IconButton, Tooltip, Checkbox, Input } from '$lib/ui';
+	import { readPat } from '$lib/state/pat-storage';
+	import { Alert, Badge, Button, Card, IconButton, Tooltip, Checkbox, Input } from '$lib/ui';
 	import { t } from '$lib/ui/strings';
 	import Sun from '@lucide/svelte/icons/sun';
 	import Moon from '@lucide/svelte/icons/moon';
@@ -17,8 +18,11 @@
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import Save from '@lucide/svelte/icons/save';
+	import Wifi from '@lucide/svelte/icons/wifi';
 	import X from '@lucide/svelte/icons/x';
 	import { TRASH_DIRECTORY } from '$lib/adapters';
+	import { normalizeCollabUrl, testCollabConnection } from '$lib/collab/probe';
 	import type { Theme } from '$lib/state/theme.svelte';
 	import EmptyTrashModal from './EmptyTrashModal.svelte';
 	import RecentFoldersList from './RecentFoldersList.svelte';
@@ -56,7 +60,23 @@
 	let collabEnabled = $state(false);
 	let collabServerUrl = $state('');
 	let collabDisplayName = $state('');
+	let savedCollabEnabled = $state(false);
+	let savedCollabServerUrl = $state('');
+	let savedCollabDisplayName = $state('');
 	let collabInitDone = $state(false);
+	let collabSaving = $state(false);
+	let collabSaveStatus = $state<{ kind: 'success' | 'error'; message: string } | null>(null);
+	let collabTesting = $state(false);
+	let collabTestStatus = $state<{
+		kind: 'success' | 'warning' | 'error';
+		message: string;
+	} | null>(null);
+
+	const collabDirty = $derived(
+		collabEnabled !== savedCollabEnabled ||
+			collabServerUrl.trim() !== savedCollabServerUrl ||
+			collabDisplayName.trim() !== savedCollabDisplayName
+	);
 
 	async function readTrashCount(): Promise<void> {
 		const adapter = stores.mode.localAdapter;
@@ -81,9 +101,17 @@
 	$effect(() => {
 		if (open && !collabInitDone && stores.config.config) {
 			const c = stores.config.config.collaboration;
-			collabEnabled = c?.enabled ?? false;
-			collabServerUrl = c?.server_url ?? '';
-			collabDisplayName = localStorage.getItem('quill.md.collabName') ?? '';
+			const enabled = c?.enabled ?? false;
+			const serverUrl = c?.server_url ?? '';
+			const displayName = localStorage.getItem('quill.md.collabName') ?? '';
+			collabEnabled = enabled;
+			collabServerUrl = serverUrl;
+			collabDisplayName = displayName;
+			savedCollabEnabled = enabled;
+			savedCollabServerUrl = serverUrl.trim();
+			savedCollabDisplayName = displayName.trim();
+			collabSaveStatus = null;
+			collabTestStatus = null;
 			collabInitDone = true;
 		} else if (!open) {
 			collabInitDone = false;
@@ -91,58 +119,123 @@
 	});
 
 	async function saveCollabSettings(): Promise<void> {
-		if (!stores.config.config || stores.config.isReadOnly) return;
+		if (!stores.config.config || stores.config.isReadOnly || collabSaving) return;
 
+		collabSaveStatus = null;
 		let normalizedUrl = collabServerUrl.trim();
-		if (normalizedUrl) {
-			// nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket
-			const isWs = normalizedUrl.startsWith('ws://');
-			const isWss = normalizedUrl.startsWith('wss://');
 
-			if (!isWs && !isWss) {
-				if (normalizedUrl.startsWith('http://')) {
-					// nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket
-					normalizedUrl = normalizedUrl.replace('http://', 'ws://');
-				} else if (normalizedUrl.startsWith('https://')) {
-					normalizedUrl = normalizedUrl.replace('https://', 'wss://');
-				} else {
-					normalizedUrl = 'wss://' + normalizedUrl;
-				}
+		if (collabEnabled) {
+			const norm = normalizeCollabUrl(normalizedUrl);
+			if (!norm.ok) {
+				collabSaveStatus = {
+					kind: 'error',
+					message:
+						norm.reason === 'empty'
+							? t('settings.collabUrlRequired')
+							: t('settings.collabUrlInvalid')
+				};
+				return;
 			}
-
-			// Security Mitigation: Force WSS for public domains (avoid Cloudflare cleartext vulnerability)
-			// nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket
-			if (normalizedUrl.startsWith('ws://')) {
-				try {
-					const urlObj = new URL(normalizedUrl);
-					const isLocal =
-						urlObj.hostname === 'localhost' ||
-						urlObj.hostname === '127.0.0.1' ||
-						urlObj.hostname === '::1';
-
-					if (!isLocal) {
-						// Upgrade to wss:// for public domains
-						normalizedUrl = normalizedUrl.replace('ws:', 'wss:');
-					}
-				} catch {
-					// Invalid URL, let it pass to be handled by the connection logic later
-				}
-			}
-
+			normalizedUrl = norm.url;
 			collabServerUrl = normalizedUrl;
+		} else if (normalizedUrl) {
+			const norm = normalizeCollabUrl(normalizedUrl);
+			if (norm.ok) {
+				normalizedUrl = norm.url;
+				collabServerUrl = normalizedUrl;
+			}
 		}
 
-		await stores.config.save({
-			...stores.config.config,
-			collaboration: {
-				enabled: collabEnabled,
-				server_url: collabServerUrl
+		collabSaving = true;
+		try {
+			const trimmedName = collabDisplayName.trim();
+			localStorage.setItem('quill.md.collabName', trimmedName);
+			collabDisplayName = trimmedName;
+
+			await stores.config.save({
+				...stores.config.config,
+				collaboration: {
+					enabled: collabEnabled,
+					server_url: normalizedUrl
+				}
+			});
+
+			let flushedRemote = false;
+			if (stores.mode.mode === 'remote' && stores.mode.commitQueue.active) {
+				await stores.mode.commitQueue.flushNow(
+					'chore(quill.md): update collaboration settings [skip ci]'
+				);
+				flushedRemote = true;
 			}
-		});
+
+			savedCollabEnabled = collabEnabled;
+			savedCollabServerUrl = normalizedUrl;
+			savedCollabDisplayName = trimmedName;
+
+			collabSaveStatus = {
+				kind: 'success',
+				message: flushedRemote
+					? t('settings.collabSavedRemote', { branch: stores.mode.editBranch ?? 'quill-md' })
+					: t('settings.collabSavedLocal')
+			};
+		} catch (cause) {
+			collabSaveStatus = {
+				kind: 'error',
+				message: t('settings.collabSaveError', {
+					msg: cause instanceof Error ? cause.message : String(cause)
+				})
+			};
+		} finally {
+			collabSaving = false;
+		}
 	}
 
-	function saveLocalDisplayName(): void {
-		localStorage.setItem('quill.md.collabName', collabDisplayName);
+	async function onTestCollabConnection(): Promise<void> {
+		if (collabTesting) return;
+		collabTestStatus = null;
+
+		const norm = normalizeCollabUrl(collabServerUrl);
+		if (!norm.ok) {
+			collabTestStatus = {
+				kind: 'error',
+				message:
+					norm.reason === 'empty' ? t('settings.collabUrlRequired') : t('settings.collabUrlInvalid')
+			};
+			return;
+		}
+
+		collabServerUrl = norm.url;
+		collabTesting = true;
+		try {
+			const result = await testCollabConnection(norm.url, readPat() ?? undefined);
+			if (result.status === 'connected') {
+				collabTestStatus = {
+					kind: 'success',
+					message: t('settings.collabTestSuccess', {
+						url: result.url,
+						ms: result.latencyMs
+					})
+				};
+			} else if (result.status === 'auth_failed') {
+				collabTestStatus = {
+					kind: 'warning',
+					message: t('settings.collabTestAuthFailed', {
+						ms: result.latencyMs,
+						reason: result.reason
+					})
+				};
+			} else {
+				collabTestStatus = {
+					kind: 'error',
+					message: t('settings.collabTestUnreachable', {
+						url: result.url,
+						reason: result.reason
+					})
+				};
+			}
+		} finally {
+			collabTesting = false;
+		}
 	}
 
 	$effect(() => {
@@ -287,14 +380,21 @@
 			</section>
 
 			<section class="mt-6 flex flex-col gap-2" data-testid="settings-collab">
-				<h3 class="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
-					{t('settings.collabHeading')}
-				</h3>
+				<div class="flex items-center justify-between gap-2">
+					<h3 class="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
+						{t('settings.collabHeading')}
+					</h3>
+					{#if collabDirty && !stores.config.isReadOnly}
+						<Badge variant="warning">{t('settings.collabUnsavedHint')}</Badge>
+					{/if}
+				</div>
 				<Card class="flex flex-col gap-4 p-4">
 					<Checkbox
 						label={t('settings.collabEnableToggle')}
 						bind:checked={collabEnabled}
-						onchange={saveCollabSettings}
+						onchange={() => {
+							collabSaveStatus = null;
+						}}
 						disabled={stores.config.isReadOnly}
 						data-testid="settings-collab-enable"
 					/>
@@ -307,7 +407,6 @@
 								<Input
 									id="collab-server-url"
 									bind:value={collabServerUrl}
-									onblur={saveCollabSettings}
 									placeholder={t('settings.collabServerUrlPlaceholder')}
 									disabled={stores.config.isReadOnly}
 									data-testid="settings-collab-server"
@@ -320,7 +419,6 @@
 								<Input
 									id="collab-display-name"
 									bind:value={collabDisplayName}
-									onblur={saveLocalDisplayName}
 									placeholder={t('settings.collabDisplayNamePlaceholder')}
 									disabled={stores.config.isReadOnly}
 									data-testid="settings-collab-name"
@@ -329,6 +427,60 @@
 							<p class="text-[11px] leading-relaxed text-muted-foreground opacity-80">
 								{t('settings.collabAdvisoryText')}
 							</p>
+						</div>
+					{/if}
+
+					<div class="flex flex-wrap items-center gap-2">
+						<Button
+							variant="primary"
+							size="sm"
+							loading={collabSaving}
+							disabled={stores.config.isReadOnly || !stores.config.config || collabSaving}
+							onclick={saveCollabSettings}
+							data-testid="settings-collab-save"
+						>
+							<Save class="h-3.5 w-3.5" aria-hidden="true" />
+							<span>
+								{collabSaving ? t('settings.collabSaving') : t('settings.collabSaveButton')}
+							</span>
+						</Button>
+
+						{#if collabEnabled}
+							<Button
+								variant="secondary"
+								size="sm"
+								loading={collabTesting}
+								disabled={!collabServerUrl.trim() || collabTesting}
+								onclick={onTestCollabConnection}
+								data-testid="settings-collab-test"
+							>
+								<Wifi class="h-3.5 w-3.5" aria-hidden="true" />
+								<span>
+									{collabTesting ? t('settings.collabTesting') : t('settings.collabTestButton')}
+								</span>
+							</Button>
+						{/if}
+					</div>
+
+					{#if collabSaveStatus}
+						<div data-testid="settings-collab-save-status">
+							<Alert variant={collabSaveStatus.kind === 'success' ? 'success' : 'error'}>
+								{collabSaveStatus.message}
+							</Alert>
+						</div>
+					{/if}
+
+					{#if collabTestStatus}
+						<div data-testid="settings-collab-test-status">
+							<Alert
+								variant={collabTestStatus.kind === 'success'
+									? 'success'
+									: collabTestStatus.kind === 'warning'
+										? 'warning'
+										: 'error'}
+							>
+								{collabTestStatus.message}
+							</Alert>
 						</div>
 					{/if}
 				</Card>

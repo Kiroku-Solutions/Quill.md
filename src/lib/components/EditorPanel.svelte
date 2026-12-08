@@ -218,6 +218,29 @@
 		>
 			<div class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1">
 				<span class="mr-auto font-mono text-xs text-muted-foreground sm:text-sm">#{idBadge}</span>
+				{#if config.config?.collaboration?.enabled}
+					{@const connLabel =
+						editor.connectionState === 'connected'
+							? t('collab.statusConnected')
+							: editor.connectionState === 'connecting'
+								? t('collab.statusConnecting')
+								: t('collab.statusDisconnected')}
+					<span
+						class="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+						title={config.config.collaboration.server_url ?? ''}
+						data-testid="editor-collab-status"
+					>
+						<span
+							class="h-2 w-2 rounded-full {editor.connectionState === 'connected'
+								? 'bg-success'
+								: editor.connectionState === 'connecting'
+									? 'animate-pulse bg-warning'
+									: 'bg-error'}"
+							aria-hidden="true"
+						></span>
+						<span>{connLabel}</span>
+					</span>
+				{/if}
 				{#if editor.collabPresence}
 					<PresenceBar presence={editor.collabPresence} />
 				{/if}

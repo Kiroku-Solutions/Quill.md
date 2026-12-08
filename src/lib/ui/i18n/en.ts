@@ -238,7 +238,10 @@ export const en = {
 
 	collab: {
 		presenceAria: 'Connected users',
-		you: 'You'
+		you: 'You',
+		statusConnected: 'Live sync connected',
+		statusConnecting: 'Connecting to sync server…',
+		statusDisconnected: 'Sync offline'
 	},
 
 	editor: {
@@ -324,6 +327,23 @@ export const en = {
 		collabDisplayNamePlaceholder: 'Optional (defaults to user name)',
 		collabAdvisoryText:
 			'When enabled, your browser connects to the configured Hocuspocus server via WebSocket. Document content is transmitted over TLS-encrypted WebSocket to your self-hosted server. Only users with a valid token can join a collaboration session.',
+		collabSaveButton: 'Save collaboration settings',
+		collabSaving: 'Saving…',
+		collabSavedLocal: 'Collaboration settings saved to .quill.md/config.json.',
+		collabSavedRemote: (params: Params) =>
+			`Collaboration settings saved and committed to "${params.branch}".`,
+		collabSaveError: (params: Params) => `Could not save collaboration settings: ${params.msg}`,
+		collabUrlRequired: 'Enter a Hocuspocus server URL before saving.',
+		collabUrlInvalid: 'Enter a valid WebSocket URL (e.g. wss://collab.myteam.com).',
+		collabUnsavedHint: 'Unsaved changes',
+		collabTestButton: 'Test connection',
+		collabTesting: 'Testing…',
+		collabTestSuccess: (params: Params) =>
+			`Connected and synced with ${params.url} (${params.ms} ms).`,
+		collabTestAuthFailed: (params: Params) =>
+			`Server reachable (${params.ms} ms), but authentication failed (${params.reason}). Production servers require a valid PAT (Remote Mode).`,
+		collabTestUnreachable: (params: Params) =>
+			`Could not connect to ${params.url} (${params.reason}). Check that the server is running and TLS/WSS is valid.`,
 		templatesHeading: 'Categories (Templates)',
 		newTemplate: '+ New'
 	},

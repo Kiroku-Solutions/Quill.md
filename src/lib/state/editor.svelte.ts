@@ -194,6 +194,7 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 		activeId = id;
 		draft = cloneLoaded(source);
 		remoteUnsavedEdits = false;
+		connectionState = 'disconnected';
 
 		if (providerCleanup) {
 			providerCleanup(isDirty);
@@ -229,7 +230,8 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 			token: readPat() ?? undefined
 		};
 
-		if (collabConfig.enabled) {
+		if (collabConfig.enabled && collabConfig.serverUrl.trim()) {
+			connectionState = 'connecting';
 			const repoPath = source.sourcePath ?? 'local-repo';
 			const session = typeof readSessionMeta === 'function' ? readSessionMeta() : null;
 			const repoContext = session ? `${session.url}/${session.editBranch}` : 'local';
@@ -248,15 +250,26 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 					collabPresence = createCollabPresenceStore(awareness);
 				}
 
+				connectionState = provider.isSynced ? 'connected' : 'disconnected';
+
 				provider.on('status', ({ status }: { status: string }) => {
 					connectionState = status as 'connecting' | 'connected' | 'disconnected';
+				});
+				provider.on('synced', () => {
+					connectionState = 'connected';
+				});
+				provider.on('disconnect', () => {
+					connectionState = 'disconnected';
 				});
 
 				providerCleanup = cleanup;
 			} catch {
 				// Connection failed — continue in single-player mode.
 				if (ydoc !== doc) return;
+				connectionState = 'disconnected';
 			}
+		} else {
+			connectionState = 'disconnected';
 		}
 
 		if (ydoc !== doc || !draft) return;
@@ -303,6 +316,7 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 			awareness = null;
 		}
 		remoteUnsavedEdits = false;
+		connectionState = 'disconnected';
 		isDirty = false;
 		revision++;
 	}
@@ -394,6 +408,7 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 		if (!refreshed) return close();
 		isDirty = false;
 		remoteUnsavedEdits = false;
+		connectionState = 'disconnected';
 		// The room key includes the repository path. Follow file moves so
 		// a later opener using the saved path joins the same room.
 		if (providerCleanup && refreshed.sourcePath !== sourcePath) {
