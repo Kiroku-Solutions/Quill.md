@@ -49,6 +49,10 @@ export interface UiStore {
 	readonly exportPayload: ExportPayload | null;
 	readonly openExport: (payload: ExportPayload) => void;
 	readonly closeExport: () => void;
+
+	readonly envWizardOpen?: boolean;
+	readonly openEnvWizard?: () => void;
+	readonly closeEnvWizard?: () => void;
 }
 
 export type ExportPayload =
@@ -106,6 +110,7 @@ export function createUiStore(): UiStore {
 
 	let exportOpen = $state<boolean>(false);
 	let exportPayload = $state<ExportPayload | null>(null);
+	let envWizardOpen = $state<boolean>(false);
 
 	function openExport(payload: ExportPayload): void {
 		exportPayload = payload;
@@ -114,6 +119,14 @@ export function createUiStore(): UiStore {
 
 	function closeExport(): void {
 		exportOpen = false;
+	}
+
+	function openEnvWizard(): void {
+		envWizardOpen = true;
+	}
+
+	function closeEnvWizard(): void {
+		envWizardOpen = false;
 	}
 
 	return {
@@ -146,6 +159,11 @@ export function createUiStore(): UiStore {
 			return exportPayload;
 		},
 		openExport,
-		closeExport
+		closeExport,
+		get envWizardOpen() {
+			return envWizardOpen;
+		},
+		openEnvWizard,
+		closeEnvWizard
 	};
 }

@@ -77,7 +77,11 @@ export function buildDefaultIssue(input: CreateIssueInput): Issue {
 }
 
 /** Path under which a given issue's markdown file lives. */
-export function issuePath(issue: Issue, config: Config | null): string {
+export function issuePath(
+	issue: Issue,
+	config: Config | null,
+	issuesDir: string = ISSUES_DIR
+): string {
 	let category = 'open';
 	if (config) {
 		const st = config?.statuses?.find((s) => s.id === issue.fields.status);
@@ -90,7 +94,7 @@ export function issuePath(issue: Issue, config: Config | null): string {
 		if (s === 'done' || s === 'closed' || s === 'cancelled' || s === 'rejected')
 			category = 'closed';
 	}
-	return `${ISSUES_DIR}/${category}/${buildIssueFilename(issue.id, issue.fields.title)}`;
+	return `${issuesDir}/${category}/${buildIssueFilename(issue.id, issue.fields.title)}`;
 }
 
 /**
@@ -105,10 +109,11 @@ export async function saveIssue(
 	adapter: WritableDirectoryAdapter,
 	issue: Issue,
 	sourcePath: string | null,
-	config: Config | null
+	config: Config | null,
+	issuesDir: string = ISSUES_DIR
 ): Promise<LoadedIssue> {
 	const text = await serializeIssue(issue);
-	const newPath = issuePath(issue, config);
+	const newPath = issuePath(issue, config, issuesDir);
 	await adapter.writeTextFile(newPath, text);
 	if (sourcePath && sourcePath !== newPath) {
 		await adapter.removeFile(sourcePath).catch(() => {});
@@ -128,8 +133,9 @@ export async function saveIssue(
 export async function createIssue(
 	adapter: WritableDirectoryAdapter,
 	input: CreateIssueInput,
-	config: Config | null
+	config: Config | null,
+	issuesDir: string = ISSUES_DIR
 ): Promise<LoadedIssue> {
 	const issue = buildDefaultIssue(input);
-	return saveIssue(adapter, issue, null, config);
+	return saveIssue(adapter, issue, null, config, issuesDir);
 }

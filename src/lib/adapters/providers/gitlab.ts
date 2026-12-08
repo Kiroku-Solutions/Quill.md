@@ -40,6 +40,7 @@ import type {
 } from './types.ts';
 
 const SUBTREE = '.quill.md';
+const TREE_PAGE_SIZE = 100;
 
 interface GitLabProject {
 	readonly id: number;
@@ -210,10 +211,19 @@ export class GitLabProvider implements RepoProvider {
 		branch: BranchTip,
 		pat: string
 	): Promise<readonly RemoteFile[]> {
-		const entries = await fetchJson<readonly GitLabTreeEntry[]>(
-			`${this.projectUrl(parsed, 'repository', 'tree')}?path=${encodeURIComponent(SUBTREE)}&recursive=true&per_page=100&ref=${branch.sha}`,
-			this.auth(pat)
-		);
+		// Recursively fetches the entire `.quill.md` tree, including `.quill.md/envs/**`.
+		// Paginates when a multi-environment repository has more than 100 entries.
+		const entries: GitLabTreeEntry[] = [];
+		let page = 1;
+		while (true) {
+			const pageEntries = await fetchJson<readonly GitLabTreeEntry[]>(
+				`${this.projectUrl(parsed, 'repository', 'tree')}?path=${encodeURIComponent(SUBTREE)}&recursive=true&per_page=${TREE_PAGE_SIZE}&page=${page}&ref=${branch.sha}`,
+				this.auth(pat)
+			);
+			entries.push(...pageEntries);
+			if (pageEntries.length < TREE_PAGE_SIZE) break;
+			page += 1;
+		}
 		const blobs = entries.filter((e) => e.type === 'blob');
 		const out: RemoteFile[] = [];
 		for (const entry of blobs) {

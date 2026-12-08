@@ -5,14 +5,17 @@ import { parseIssueFile } from './parser.ts';
 const ISSUES_DIR = '.quill.md/issues';
 
 /**
- * Load and parse every `*.md` file under `.quill.md/issues/`.
+ * Load and parse every `*.md` file under `issuesDir` (default `.quill.md/issues`).
  *
  * A missing issues directory is treated as an empty set (the user simply
  * has no issues yet). Malformed individual issues are skipped with the
  * parser's default tolerance — they are returned with `integrityWarning`
  * set, and the rest of the set is still usable.
  */
-export async function loadIssues(adapter: ReadOnlyDirectoryAdapter): Promise<LoadedIssue[]> {
+export async function loadIssues(
+	adapter: ReadOnlyDirectoryAdapter,
+	issuesDir: string = ISSUES_DIR
+): Promise<LoadedIssue[]> {
 	const loaded: LoadedIssue[] = [];
 
 	async function loadDir(dir: string) {
@@ -31,9 +34,9 @@ export async function loadIssues(adapter: ReadOnlyDirectoryAdapter): Promise<Loa
 		}
 	}
 
-	await loadDir(`${ISSUES_DIR}/open`);
-	await loadDir(`${ISSUES_DIR}/closed`);
-	await loadDir(ISSUES_DIR); // Legacy root issues
+	await loadDir(`${issuesDir}/open`);
+	await loadDir(`${issuesDir}/closed`);
+	await loadDir(issuesDir); // Legacy root issues
 
 	loaded.sort((a, b) =>
 		String(a.issue.id).localeCompare(String(b.issue.id), undefined, { numeric: true })

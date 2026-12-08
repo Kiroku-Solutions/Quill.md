@@ -48,6 +48,10 @@
 			dlg.close();
 			document.body.style.overflow = '';
 		}
+		return () => {
+			if (dlg.open) dlg.close();
+			document.body.style.overflow = '';
+		};
 	});
 
 	function onNativeClose(): void {

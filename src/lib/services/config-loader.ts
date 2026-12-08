@@ -1,4 +1,5 @@
 import type { ReadOnlyDirectoryAdapter } from '../adapters/directory-adapter.ts';
+import { sanitizeEnvPath } from './environments.ts';
 import type { Config } from '../types/index.ts';
 
 const CONFIG_PATH = '.quill.md/config.json';
@@ -178,6 +179,59 @@ function assertConfig(value: unknown): Config {
 		v['collaboration'] = {
 			enabled: false
 		};
+	}
+
+	// Optional multi-environment configuration (zero overhead when absent)
+	if (v['environments'] !== undefined) {
+		if (typeof v['environments'] !== 'object' || v['environments'] === null) {
+			throw new Error('config.json: "environments" must be an object');
+		}
+		const envs = v['environments'] as Record<string, unknown>;
+		if (typeof envs['enabled'] !== 'boolean') {
+			throw new Error('config.json: "environments.enabled" must be a boolean');
+		}
+		if (!['languages', 'stages', 'custom'].includes(envs['mode'] as string)) {
+			throw new Error(
+				'config.json: "environments.mode" must be "languages", "stages", or "custom"'
+			);
+		}
+		if (typeof envs['default_env'] !== 'string') {
+			throw new Error('config.json: "environments.default_env" must be a string');
+		}
+		if (!Array.isArray(envs['items'])) {
+			throw new Error('config.json: "environments.items" must be an array');
+		}
+		for (let i = 0; i < (envs['items'] as unknown[]).length; i++) {
+			const item = (envs['items'] as unknown[])[i];
+			assertCatalogEntry('environments.items', i, item, [['path', 'string']]);
+			const obj = item as Record<string, unknown>;
+			try {
+				sanitizeEnvPath(obj['path'] as string);
+			} catch (cause) {
+				throw new Error(
+					`config.json: environments.items[${i}].path is invalid: ${cause instanceof Error ? cause.message : String(cause)}`,
+					{ cause }
+				);
+			}
+			if (!['metadata', 'linked_only'].includes(obj['sync_policy'] as string)) {
+				throw new Error(
+					`config.json: environments.items[${i}].sync_policy must be "metadata" or "linked_only"`
+				);
+			}
+			if (obj['group'] !== undefined && typeof obj['group'] !== 'string') {
+				throw new Error(`config.json: environments.items[${i}].group must be a string`);
+			}
+			if (obj['color'] !== undefined) {
+				if (
+					typeof obj['color'] !== 'string' ||
+					!/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(obj['color'])
+				) {
+					throw new Error(
+						`config.json: environments.items[${i}].color must be a hex color (#RGB or #RRGGBB)`
+					);
+				}
+			}
+		}
 	}
 
 	return value as Config;

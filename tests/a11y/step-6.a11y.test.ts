@@ -238,6 +238,10 @@ function buildStub(opts: {
 				enqueue: () => undefined,
 				flushNow: () => Promise.resolve(),
 				clear: () => undefined,
+				conflicts: [],
+				lastAutoRebaseAt: null,
+				resolveConflict: async () => {},
+				resolveAllConflicts: async () => {},
 				pendingSnapshot: () => []
 			},
 			bootstrap: () => Promise.resolve(),

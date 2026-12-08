@@ -61,6 +61,25 @@ export interface CollaborationConfig {
 	server_url?: string;
 }
 
+export type EnvironmentMode = 'languages' | 'stages' | 'custom';
+export type EnvironmentSyncPolicy = 'metadata' | 'linked_only';
+
+export interface EnvironmentDef {
+	id: string;
+	name: string;
+	path: string;
+	sync_policy: EnvironmentSyncPolicy;
+	group?: string;
+	color?: string;
+}
+
+export interface EnvironmentsConfig {
+	enabled: boolean;
+	mode: EnvironmentMode;
+	default_env: string;
+	items: EnvironmentDef[];
+}
+
 export interface Config {
 	product_goal: string;
 	definition_of_done: string[];
@@ -72,4 +91,5 @@ export interface Config {
 	gantt: GanttConfig;
 	remote: RemoteConfig;
 	collaboration?: CollaborationConfig;
+	environments?: EnvironmentsConfig;
 }

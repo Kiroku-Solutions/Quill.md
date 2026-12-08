@@ -62,11 +62,14 @@ import {
 	type ValidationContext,
 	type ValidationError
 } from '../services/index.ts';
+import { assertNoLocalDiskConflict, LocalConflictError } from '../services/conflict-resolver.ts';
+import { syncLinkedIssues } from '../services/environments.ts';
 import type {
 	ReadOnlyDirectoryAdapter,
 	WritableDirectoryAdapter
 } from '../adapters/directory-adapter.ts';
 import type { ConfigStore } from './config.svelte.ts';
+import type { EnvironmentStore } from './environment.svelte.ts';
 import type { StateContext } from './_context.ts';
 import type { TemplatesStore } from './templates.svelte.ts';
 
@@ -189,6 +192,7 @@ export interface IssuesStore {
 export interface IssuesStoreDeps {
 	readonly config: ConfigStore;
 	readonly templates: TemplatesStore;
+	readonly environment?: EnvironmentStore;
 }
 
 /**
@@ -308,7 +312,8 @@ export function createIssuesStore(
 
 		try {
 			checkAbort();
-			const loaded = await loadIssues(adapter);
+			const issuesDir = deps.environment?.activeIssuesDir;
+			const loaded = await loadIssues(adapter, issuesDir);
 			checkAbort();
 			issues = loaded;
 			// Clear transient state that no longer makes sense after a fresh
@@ -377,7 +382,8 @@ export function createIssuesStore(
 				customFields: input.customFields,
 				sections: input.sections
 			},
-			deps.config.config
+			deps.config.config,
+			deps.environment?.activeIssuesDir
 		);
 		issues = [...issues, loaded];
 		// Brand on the way out: the service layer's `createIssue` returns a
@@ -404,7 +410,8 @@ export function createIssuesStore(
 				customFields: loadedIssue.customFields,
 				sections: loadedIssue.sections
 			},
-			deps.config.config
+			deps.config.config,
+			deps.environment?.activeIssuesDir
 		);
 		issues = [...issues, created];
 		return brandIssueId(created.issue.id);
@@ -533,13 +540,46 @@ export function createIssuesStore(
 				if (errors.delete(id)) bumpErrors();
 				const adapter = adapterProvider();
 				if (!adapter) throw new Error(`Cannot save: no adapter bound`);
+				const writable = requireWritable(adapter);
+				const issuesDir = deps.environment?.activeIssuesDir;
+
+				// Pre-write optimistic concurrency check for local / non-Hocuspocus edits:
+				// reject silent overwrites if the file on disk changed since it was loaded.
+				// Skip when the loaded file already had an integrityWarning (e.g. hand-edited
+				// before opening in Quill) so the user can repair and re-save it.
+				try {
+					await assertNoLocalDiskConflict(
+						adapter,
+						loaded.sourcePath,
+						loaded.issue.integrityWarning ? null : loaded.issue.integrityHash
+					);
+				} catch (cause) {
+					if (cause instanceof LocalConflictError) {
+						dirty.add(id);
+						bumpDirty();
+						errors.set(id, [{ field: 'conflict', message: cause.message }]);
+						bumpErrors();
+					}
+					throw cause;
+				}
 
 				const refreshed = await saveIssue(
-					requireWritable(adapter),
+					writable,
 					loaded.issue,
 					loaded.sourcePath,
-					deps.config.config
+					deps.config.config,
+					issuesDir
 				);
+
+				// Option B cross-environment metadata propagation (Languages sync_policy === 'metadata').
+				if (deps.environment?.enabled && deps.environment.activeEnvId && deps.config.config) {
+					await syncLinkedIssues(
+						writable,
+						refreshed.issue,
+						deps.environment.activeEnvId,
+						deps.config.config
+					);
+				}
 
 				const idx = issues.findIndex((li) => li.issue.id === id);
 				if (idx >= 0) issues[idx] = refreshed;

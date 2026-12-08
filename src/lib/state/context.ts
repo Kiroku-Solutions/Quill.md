@@ -20,6 +20,7 @@
 import { getContext, setContext } from 'svelte';
 import type { ConfigStore } from './config.svelte.ts';
 import type { EditorStore } from './editor.svelte.ts';
+import type { EnvironmentStore } from './environment.svelte.ts';
 import type { FilterStore } from './filter.svelte.ts';
 import type { IssuesStore } from './issues.svelte.ts';
 import type { ModeStore } from './mode.svelte.ts';
@@ -45,6 +46,7 @@ export interface StoreGraph {
 	 */
 	readonly ui: UiStore;
 	readonly todo: TodoStore;
+	readonly environment?: EnvironmentStore;
 }
 
 const STORES_KEY = Symbol('quill-md.stores');

@@ -14,8 +14,10 @@
 	import SEO from '$lib/components/SEO.svelte';
 	import type { ShellMode } from '$lib/components/TopBar.svelte';
 	import {
+		brandIssueId,
 		createConfigStore,
 		createEditorStore,
+		createEnvironmentStore,
 		createFilterStore,
 		createIssuesStore,
 		createModeStore,
@@ -65,7 +67,8 @@
 		// parallel; a slow reload does not block another. No PAT,
 		// no file content is logged here — the stores only read.
 		onRefreshSuccess: async () => {
-			await Promise.all([config.load(), templates.load(), issues.load()]);
+			await Promise.all([config.load(), templates.load()]);
+			await issues.load();
 		}
 	});
 	// Adapter provider that resolves to the active adapter (local or
@@ -80,8 +83,9 @@
 		return mode.localAdapter ?? mode.remoteAdapter ?? null;
 	};
 	const config = createConfigStore(adapterProvider);
+	const environment = createEnvironmentStore(config);
 	const templates = createTemplatesStore(adapterProvider);
-	const issues = createIssuesStore(adapterProvider, { config, templates });
+	const issues = createIssuesStore(adapterProvider, { config, templates, environment });
 	// Pass the mode store's commit queue so the editor's per-save
 	// button bypasses the debounce in Remote Edit Mode (FR-16). The
 	// queue is a singleton on the mode store — passing it here is just
@@ -93,7 +97,40 @@
 	const ui = createUiStore();
 	const todo = createTodoStore();
 
-	setStores({ mode, config, templates, issues, editor, filter, view, theme, ui, todo });
+	setStores({
+		mode,
+		config,
+		environment,
+		templates,
+		issues,
+		editor,
+		filter,
+		view,
+		theme,
+		ui,
+		todo
+	});
+
+	// Reload issues whenever the user switches the active environment.
+	let lastLoadedEnvDir = '';
+	$effect(() => {
+		const activeDir = environment.activeIssuesDir;
+		const hasAdapter = Boolean(mode.localAdapter ?? mode.remoteAdapter);
+		if (!hasAdapter) {
+			lastLoadedEnvDir = '';
+			return;
+		}
+		if (lastLoadedEnvDir !== '' && lastLoadedEnvDir !== activeDir) {
+			const pendingIssueId = environment.consumePendingIssueId();
+			editor.close();
+			void issues.load().then(() => {
+				if (pendingIssueId && issues.byId.has(pendingIssueId)) {
+					void editor.open(brandIssueId(pendingIssueId));
+				}
+			});
+		}
+		lastLoadedEnvDir = activeDir;
+	});
 
 	// The wizard route has its own standalone layout; the chrome that
 	// wraps every other page reads the current pathname and forwards a

@@ -446,7 +446,18 @@ export const en = {
 		viewLevel: 'Group by',
 		flat: 'No grouping',
 		groupBySprint: 'Sprint',
-		groupByEpic: 'Epic'
+		groupByEpic: 'Epic',
+		myIssues: 'My Issues',
+		unassigned: 'Unassigned',
+		selectAssignees: 'Filter team members…',
+		assigneesSelected: (params: Params) => `${params.n} assignees`,
+		assigneePopoverLabel: 'Filter by assignees',
+		assigneeSearchLabel: 'Search assignees',
+		assigneeSearchPlaceholder: 'Search team members…',
+		meBadge: 'Me',
+		setAsMeAria: (params: Params) => `Set ${params.name} as me`,
+		noMatchingAssignees: 'No matching team members.',
+		clearAssignees: 'Clear assignees'
 	},
 
 	theme: {
@@ -667,6 +678,98 @@ export const en = {
 			'You can return to this guide anytime from Deploy / CI in the sidebar or Settings.',
 		dismissButton: 'Got it, do this later',
 		openFullSection: 'Open full Deploy / CI section'
+	},
+	conflict: {
+		title: 'Resolve sync conflicts',
+		closeAria: 'Close conflict resolution dialog',
+		countBadge: (params: Params) => `${params.n} conflict${params.n === 1 ? '' : 's'}`,
+		description:
+			'Another collaborator modified the same file(s) on the remote branch while you were editing. Choose which version to keep for each file.',
+		bulkLabel: 'Apply to all conflicts:',
+		keepAllTheirs: 'Keep all remote',
+		keepAllMine: 'Keep all mine',
+		badgeDelete: 'Deleted locally',
+		badgeRemoteDeleted: 'Deleted remotely',
+		badgeModified: 'Modified on both sides',
+		showPreview: 'Compare versions',
+		hidePreview: 'Hide comparison',
+		localLabel: 'Your local version',
+		remoteLabel: 'Remote version',
+		deletedLocally: '(This file was deleted locally)',
+		deletedRemotely: '(This file was deleted on the remote branch)',
+		keepTheirs: 'Keep remote',
+		keepMine: 'Keep mine',
+		empty: 'All conflicts resolved.',
+		cancel: 'Close',
+		resolveButton: 'Resolve conflicts',
+		autoRebasedNotice: 'Auto-rebased onto latest remote changes.',
+		localModifiedError:
+			'This file was modified externally on disk since it was loaded. Refresh before saving to avoid overwriting external changes.'
+	},
+	environments: {
+		settingsHeading: 'Environments & Languages',
+		settingsDescription:
+			'Scale your .quill.md/ folder into language environments (auto-synced metadata) or deployment stages (dev / qa / prod) with linked issues.',
+		settingsButton: 'Configure environments',
+		wizard: {
+			title: 'Configure Environments',
+			subtitle:
+				'Organize documentation inside .quill.md/envs/ for multiple languages, deployment stages, or custom scopes without affecting simple projects.',
+			step1Badge: 'Step 1 of 2 — Purpose',
+			step2Badge: 'Step 2 of 2 — Customize',
+			choosePreset: 'How do you want to organize your environments?',
+			presetLanguagesTitle: 'Languages (e.g. Spanish & English)',
+			presetLanguagesDesc:
+				'Maintain localized documentation while automatically synchronizing status, assignee, dates, priority, and sprint metadata across languages.',
+			presetLanguagesBadge: 'Auto-syncs metadata',
+			presetStagesTitle: 'Stages / Environments (Dev, QA, Prod)',
+			presetStagesDesc:
+				'Track work across deployment stages with linked references while keeping each stage’s status and progress independent.',
+			presetStagesBadge: 'Independent status',
+			presetHybridTitle: 'Hybrid / Custom (Languages + Stages)',
+			presetHybridDesc:
+				'Combine nested folders (e.g. es/qa, es/prod, en/qa, en/prod) and choose the sync policy per environment.',
+			presetHybridBadge: 'Flexible paths',
+			configureTitle: 'Review and customize your environments',
+			syncPolicyInfo:
+				'Metadata sync propagates status, assignee, labels, dates, priority, and story points while keeping titles and body prose localized. Linked-only preserves independent status per stage.',
+			fieldName: 'Name',
+			fieldNamePlaceholder: 'e.g. Español, QA, Production',
+			fieldPath: 'Folder path (under .quill.md/envs/)',
+			fieldPathPlaceholder: 'e.g. es or es/prod',
+			fieldSyncPolicy: 'Sync policy',
+			policyMetadata: 'Sync metadata (Languages)',
+			policyLinkedOnly: 'Linked only (Stages)',
+			defaultBadge: 'Default',
+			setDefault: 'Set default',
+			removeEnv: 'Remove',
+			addEnv: 'Add environment',
+			seedFromRoot: 'Copy and link existing issues from .quill.md/issues/ into these environments',
+			back: 'Back',
+			cancel: 'Cancel',
+			continue: 'Continue',
+			apply: 'Create environments',
+			errorEmptyList: 'Add at least one environment.',
+			errorEmptyName: 'Every environment must have a name.',
+			errorInvalidPath: 'Use a valid relative path (letters, numbers, hyphens, or slashes).',
+			errorDuplicatePath: 'Each environment must use a unique folder path.'
+		},
+		switcher: {
+			ariaLabel: 'Active environment',
+			enable: 'Environments',
+			select: 'Switch environment',
+			manage: 'Manage environments…',
+			policyMetadataShort: 'Synced',
+			policyLinkedOnlyShort: 'Stage'
+		},
+		linked: {
+			heading: 'Linked across environments',
+			empty: 'Not linked to other environments yet.',
+			cloneTo: 'Link to environment…',
+			cloning: 'Linking…',
+			openInEnv: (params: Params) => `Open in ${params.env}`,
+			autoSyncedHint: 'Status & metadata auto-sync across language environments.'
+		}
 	}
 };
 

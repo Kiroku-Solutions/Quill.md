@@ -11,14 +11,23 @@
  * This is intentional: the user can always re-open the editor and retry.
  *
  * Optimistic concurrency: every queued write carries the `expectedSha`
- * the app last read. If the provider rejects with 409/412, the affected
- * path is dropped from the queue, the error surfaces on the toolbar,
- * and the user must "Pull to refresh" before retrying.
+ * the app last read. If the provider rejects with a branch-tip conflict
+ * (409/412 or fast-forward mismatch), the queue fetches the latest branch
+ * tip and evaluates a rebase:
+ *  - Clean rebase (remote only touched other files): retries `commitBatch`
+ *    once against the new parent SHA transparently.
+ *  - File-level conflict: surfaces structured `conflicts` so the user can
+ *    resolve each file with Keep mine / Keep theirs.
  */
 
 import { resolveProvider, type ParsedRepo, type RemoteFileChange } from '../adapters/index.ts';
 import { RemoteConflictError, RemoteFetchError } from '../adapters/errors.ts';
 import { fetchSubtree } from '../adapters/remote.ts';
+import {
+	evaluateRebase,
+	isBranchTipConflictError,
+	type ConflictItem
+} from '../services/conflict-resolver.ts';
 
 const KANBAN_DEBOUNCE_MS = 2000;
 
@@ -48,6 +57,8 @@ export interface CommitQueueStore {
 	readonly lastFlushAt: number | null;
 	readonly lastError: Error | null;
 	readonly flushing: boolean;
+	readonly conflicts: readonly ConflictItem[];
+	readonly lastAutoRebaseAt: number | null;
 	/**
 	 * Whether the queue is bound to an active remote session. Drives the
 	 * `EditToolbar` provider / branch pills and gates `enqueue` / `flushNow`
@@ -65,15 +76,21 @@ export interface CommitQueueStore {
 	stop(): void;
 	enqueue(write: QueuedWrite): void;
 	flushNow(message: string): Promise<void>;
+	resolveConflict(path: string, resolution: 'keep_mine' | 'keep_theirs'): Promise<void>;
+	resolveAllConflicts(resolution: 'keep_mine' | 'keep_theirs'): Promise<void>;
 	clear(): void;
 	pendingSnapshot(): readonly QueuedWrite[];
 }
+
+const RESOLVE_CONFLICT_MESSAGE = 'chore(quill.md): resolve sync conflict (keep local)';
 
 export function createCommitQueueStore(): CommitQueueStore {
 	let depth = $state(0);
 	let lastFlushAt = $state<number | null>(null);
 	let lastError = $state<Error | null>(null);
 	let flushing = $state(false);
+	let conflicts = $state<readonly ConflictItem[]>([]);
+	let lastAutoRebaseAt = $state<number | null>(null);
 
 	const queue: QueuedWrite[] = [];
 	let state: QueueState | null = null;
@@ -88,6 +105,8 @@ export function createCommitQueueStore(): CommitQueueStore {
 		queue.length = 0;
 		bump();
 		lastError = null;
+		conflicts = [];
+		lastAutoRebaseAt = null;
 	}
 
 	function setSession(s: QueueState): void {
@@ -97,6 +116,7 @@ export function createCommitQueueStore(): CommitQueueStore {
 		// the next `flushNow` builds on top of the new parent SHA.
 		state = s;
 		lastError = null;
+		conflicts = [];
 	}
 
 	function stop(): void {
@@ -107,15 +127,26 @@ export function createCommitQueueStore(): CommitQueueStore {
 			debounceHandle = null;
 		}
 		bump();
+		lastError = null;
+		conflicts = [];
+		lastAutoRebaseAt = null;
 	}
 
 	function enqueue(write: QueuedWrite): void {
 		if (!state) return;
 		// Coalesce: if the same path is already queued, replace the content
-		// rather than appending.
+		// rather than appending, while preserving the original base `expectedSha`
+		// captured before any uncommitted local writes on that path.
 		const existingIdx = queue.findIndex((q) => q.path === write.path);
 		if (existingIdx >= 0) {
-			queue.splice(existingIdx, 1, write);
+			const existing = queue[existingIdx]!;
+			queue.splice(existingIdx, 1, {
+				...write,
+				expectedSha: existing.expectedSha,
+				...(write.delete && existing.expectedSha !== undefined
+					? { previousSha: existing.previousSha ?? existing.expectedSha ?? '' }
+					: {})
+			});
 		} else {
 			queue.push(write);
 		}
@@ -127,6 +158,38 @@ export function createCommitQueueStore(): CommitQueueStore {
 		}, KANBAN_DEBOUNCE_MS);
 	}
 
+	function buildChanges(snapshot: readonly QueuedWrite[]): RemoteFileChange[] {
+		return snapshot.map((q) => {
+			if (q.delete) {
+				return {
+					action: 'delete' as const,
+					path: q.path,
+					previousSha: q.previousSha ?? q.expectedSha ?? ''
+				};
+			}
+			return {
+				action: 'upsert' as const,
+				path: q.path,
+				content: q.content ?? ''
+			};
+		});
+	}
+
+	function completeFlush(
+		snapshot: readonly QueuedWrite[],
+		session: QueueState,
+		commitSha: string
+	): void {
+		for (const item of snapshot) {
+			const idx = queue.indexOf(item);
+			if (idx >= 0) queue.splice(idx, 1);
+		}
+		state = { ...session, parentSha: commitSha };
+		lastFlushAt = Date.now();
+		lastError = null;
+		conflicts = [];
+	}
+
 	async function flushNow(message: string): Promise<void> {
 		if (!state) return;
 		if (flushing) return;
@@ -134,24 +197,11 @@ export function createCommitQueueStore(): CommitQueueStore {
 		const snapshot = queue.slice();
 		const s = state;
 		flushing = true;
+		const changes = buildChanges(snapshot);
+		let provider: ReturnType<typeof resolveProvider> | null = null;
 		try {
-			const changes: RemoteFileChange[] = snapshot.map((q) => {
-				if (q.delete) {
-					return {
-						action: 'delete' as const,
-						path: q.path,
-						previousSha: q.previousSha ?? q.expectedSha ?? ''
-					};
-				}
-				return {
-					action: 'upsert' as const,
-					path: q.path,
-					content: q.content ?? ''
-				};
-			});
-
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity
-			const provider = resolveProvider(new URL(s.parsed.canonicalUrl), s.providerId);
+			provider = resolveProvider(new URL(s.parsed.canonicalUrl), s.providerId);
 			const result = await provider.commitBatch({
 				parsed: s.parsed,
 				branch: s.editBranch,
@@ -164,36 +214,138 @@ export function createCommitQueueStore(): CommitQueueStore {
 
 			// Successful commit: drop the flushed items from the queue and
 			// refresh the parent SHA so the next flush builds on top.
-			for (const item of snapshot) {
-				const idx = queue.indexOf(item);
-				if (idx >= 0) queue.splice(idx, 1);
-			}
-			state = { ...s, parentSha: result.commitSha };
-			lastFlushAt = Date.now();
-			lastError = null;
+			completeFlush(snapshot, s, result.commitSha);
 		} catch (err) {
-			// Conflict / auth / network — keep the queue intact so the user
-			// can retry after a "Pull to refresh".
 			const wrapped =
 				err instanceof Error ? err : new RemoteFetchError(`Commit failed: ${String(err)}`);
-			// Surface 409 / 412 as a typed conflict so the editor can render
-			// the inline banner.
-			if (
-				(wrapped as { status?: number }).status === 409 ||
-				(wrapped as { status?: number }).status === 412
-			) {
-				lastError = new RemoteConflictError(
-					snapshot[0]?.path ?? '',
-					snapshot[0]?.expectedSha ?? undefined,
-					wrapped
-				);
+
+			if (provider && isBranchTipConflictError(wrapped)) {
+				try {
+					const latestTip = await provider.getBranch(s.parsed, s.editBranch, s.pat);
+					if (!latestTip) {
+						throw new RemoteConflictError(
+							snapshot[0]?.path ?? '',
+							snapshot[0]?.expectedSha ?? undefined,
+							wrapped
+						);
+					}
+					const remoteFiles = await provider.fetchAll(s.parsed, latestTip, s.pat);
+					const evaluation = evaluateRebase(snapshot, remoteFiles, latestTip.sha);
+					if (evaluation.kind === 'clean_rebase') {
+						const rebasedSession: QueueState = { ...s, parentSha: evaluation.newParentSha };
+						state = rebasedSession;
+						const retryResult = await provider.commitBatch({
+							parsed: rebasedSession.parsed,
+							branch: rebasedSession.editBranch,
+							parentSha: rebasedSession.parentSha,
+							changes,
+							message,
+							author: rebasedSession.author,
+							pat: rebasedSession.pat
+						});
+						completeFlush(snapshot, rebasedSession, retryResult.commitSha);
+						lastAutoRebaseAt = Date.now();
+					} else {
+						state = { ...s, parentSha: evaluation.newParentSha };
+						conflicts = evaluation.conflicts;
+						const firstConflict = evaluation.conflicts[0];
+						lastError = new RemoteConflictError(
+							firstConflict?.path ?? snapshot[0]?.path ?? '',
+							firstConflict?.expectedSha ?? snapshot[0]?.expectedSha ?? undefined,
+							wrapped
+						);
+					}
+				} catch (rebaseErr) {
+					lastError =
+						rebaseErr instanceof RemoteConflictError
+							? rebaseErr
+							: new RemoteConflictError(
+									snapshot[0]?.path ?? '',
+									snapshot[0]?.expectedSha ?? undefined,
+									rebaseErr
+								);
+				}
 			} else {
+				// Non-conflict auth / network error — keep the queue intact so
+				// the user can retry.
 				lastError = wrapped;
 			}
 		} finally {
 			flushing = false;
 			bump();
 		}
+	}
+
+	async function resolveConflict(
+		path: string,
+		resolution: 'keep_mine' | 'keep_theirs'
+	): Promise<void> {
+		const target = conflicts.find((c) => c.path === path);
+		conflicts = conflicts.filter((c) => c.path !== path);
+
+		if (resolution === 'keep_theirs') {
+			const idx = queue.findIndex((q) => q.path === path);
+			if (idx >= 0) queue.splice(idx, 1);
+			bump();
+			if (conflicts.length === 0) {
+				lastError = null;
+				if (queue.length > 0) {
+					await flushNow(RESOLVE_CONFLICT_MESSAGE);
+				}
+			}
+			return;
+		}
+
+		const idx = queue.findIndex((q) => q.path === path);
+		if (idx >= 0) {
+			const existing = queue[idx]!;
+			queue.splice(idx, 1, {
+				...existing,
+				expectedSha: target ? (target.remoteSha ?? null) : existing.expectedSha,
+				...(existing.delete && target?.remoteSha ? { previousSha: target.remoteSha } : {})
+			});
+		}
+		bump();
+
+		if (conflicts.length === 0) {
+			lastError = null;
+			await flushNow(RESOLVE_CONFLICT_MESSAGE);
+		}
+	}
+
+	async function resolveAllConflicts(resolution: 'keep_mine' | 'keep_theirs'): Promise<void> {
+		const pending = conflicts.slice();
+		if (pending.length === 0) return;
+
+		if (resolution === 'keep_theirs') {
+			for (const item of pending) {
+				const idx = queue.findIndex((q) => q.path === item.path);
+				if (idx >= 0) queue.splice(idx, 1);
+			}
+			conflicts = [];
+			lastError = null;
+			bump();
+			if (queue.length > 0) {
+				await flushNow(RESOLVE_CONFLICT_MESSAGE);
+			}
+			return;
+		}
+
+		for (const item of pending) {
+			const idx = queue.findIndex((q) => q.path === item.path);
+			if (idx >= 0) {
+				const existing = queue[idx]!;
+				queue.splice(idx, 1, {
+					...existing,
+					expectedSha: item.remoteSha ?? null,
+					...(existing.delete && item.remoteSha ? { previousSha: item.remoteSha } : {})
+				});
+			}
+		}
+		conflicts = [];
+		lastError = null;
+		bump();
+		await flushNow(RESOLVE_CONFLICT_MESSAGE);
 	}
 
 	function clear(): void {
@@ -204,6 +356,7 @@ export function createCommitQueueStore(): CommitQueueStore {
 		}
 		bump();
 		lastError = null;
+		conflicts = [];
 	}
 
 	function pendingSnapshot(): readonly QueuedWrite[] {
@@ -223,6 +376,12 @@ export function createCommitQueueStore(): CommitQueueStore {
 		get flushing() {
 			return flushing;
 		},
+		get conflicts() {
+			return conflicts;
+		},
+		get lastAutoRebaseAt() {
+			return lastAutoRebaseAt;
+		},
 		get active() {
 			return state !== null;
 		},
@@ -231,6 +390,8 @@ export function createCommitQueueStore(): CommitQueueStore {
 		stop,
 		enqueue,
 		flushNow,
+		resolveConflict,
+		resolveAllConflicts,
 		clear,
 		pendingSnapshot
 	};
@@ -242,6 +403,7 @@ function buildAutoMessage(items: readonly QueuedWrite[]): string {
 }
 
 export { KANBAN_DEBOUNCE_MS };
+export type { ConflictItem };
 
 // Re-export `fetchSubtree` for the rare case where the queue needs to
 // refresh the parent SHA after a manual "Pull to refresh" action.

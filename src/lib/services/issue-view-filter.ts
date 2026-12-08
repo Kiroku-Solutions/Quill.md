@@ -1,4 +1,8 @@
-import type { FilterState } from '$lib/state/filter.svelte';
+import {
+	getSelectedAssignees,
+	UNASSIGNED_ASSIGNEE,
+	type FilterState
+} from '$lib/state/filter.svelte';
 import type { LoadedIssue, Status } from '$lib/types';
 
 export function findIssueStatus(
@@ -26,7 +30,14 @@ export function matchesIssueViewFilter(
 		if (closed !== (filter.statusCategory === 'closed')) return false;
 	}
 	if (filter.type && fields.issueType !== filter.type) return false;
-	if (filter.assignee && fields.assignee !== filter.assignee) return false;
+	const selectedAssignees = getSelectedAssignees(filter);
+	if (selectedAssignees.length > 0) {
+		const issueAssignee = fields.assignee?.trim() ?? '';
+		const matched = selectedAssignees.some((selected) =>
+			selected === UNASSIGNED_ASSIGNEE ? issueAssignee === '' : issueAssignee === selected
+		);
+		if (!matched) return false;
+	}
 	if (
 		filter.sprintId &&
 		fields.sprintId !== filter.sprintId &&

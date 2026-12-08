@@ -97,10 +97,39 @@ export class RemoteWritableAdapter implements WritableDirectoryAdapter {
 	 * are visible before the queue flushes.
 	 */
 	readonly #overlay: Map<string, OverlayEntry> = new Map();
+	/**
+	 * Known per-file blob SHAs updated after local conflict reconciliation
+	 * ("Keep theirs") or after successful commits so subsequent edits don't
+	 * carry stale pre-commit SHAs into `evaluateRebase`.
+	 */
+	readonly #knownShas: Map<string, string | null> = new Map();
 
 	constructor(deps: RemoteWritableAdapterDeps) {
 		this.readOnly = deps.readOnly;
 		this.#queue = deps.queue;
+	}
+
+	/**
+	 * Reconcile a path with an accepted remote version (used when the user
+	 * chooses "Keep theirs" during conflict resolution) so subsequent reads
+	 * and `issues.load()` return the remote content instead of the rejected
+	 * local overlay, and `expectedSha` tracks the remote blob SHA.
+	 */
+	reconcileRemoteFile(path: string, content: string | null, sha: string | null): void {
+		const normalized = normalizePath(path);
+		if (content === null) {
+			this.#overlay.set(normalized, { kind: 'delete' });
+		} else {
+			this.#overlay.set(normalized, { kind: 'upsert', content });
+		}
+		this.#knownShas.set(normalized, sha);
+	}
+
+	async #resolveExpectedSha(normalized: string): Promise<string | null> {
+		if (this.#knownShas.has(normalized)) {
+			return this.#knownShas.get(normalized) ?? null;
+		}
+		return this.readOnly.blobShaFor(normalized);
 	}
 
 	// ── Read surface ─────────────────────────────────────────────────
@@ -169,7 +198,7 @@ export class RemoteWritableAdapter implements WritableDirectoryAdapter {
 
 	async writeTextFile(path: string, content: string): Promise<void> {
 		const normalized = normalizePath(path);
-		const sha = await this.readOnly.blobShaFor(normalized);
+		const sha = await this.#resolveExpectedSha(normalized);
 		const write: QueuedWrite = {
 			path: normalized,
 			content,
@@ -177,12 +206,15 @@ export class RemoteWritableAdapter implements WritableDirectoryAdapter {
 			description: `chore(quill.md): update ${normalized}`
 		};
 		this.#overlay.set(normalized, { kind: 'upsert', content });
+		// Update known SHA to the Git blob SHA-1 of the content being queued so
+		// a subsequent edit after this write flushes won't carry the stale pre-commit SHA.
+		this.#knownShas.set(normalized, await computeGitBlobSha1(content));
 		this.#queue.enqueue(write);
 	}
 
 	async removeFile(path: string): Promise<void> {
 		const normalized = normalizePath(path);
-		const sha = await this.readOnly.blobShaFor(normalized);
+		const sha = await this.#resolveExpectedSha(normalized);
 		const write: QueuedWrite = {
 			path: normalized,
 			delete: true,
@@ -191,6 +223,7 @@ export class RemoteWritableAdapter implements WritableDirectoryAdapter {
 			description: `chore(quill.md): delete ${normalized}`
 		};
 		this.#overlay.set(normalized, { kind: 'delete' });
+		this.#knownShas.set(normalized, null);
 		this.#queue.enqueue(write);
 	}
 
@@ -208,4 +241,21 @@ export class RemoteWritableAdapter implements WritableDirectoryAdapter {
 		await this.removeFile(fromNorm);
 		await this.#queue.flushNow(`chore(quill.md): move ${fromNorm} → ${toNorm}`);
 	}
+}
+
+/**
+ * Compute the canonical Git blob SHA-1 (`sha1("blob <byteLen>\\0<utf8>")`)
+ * via Web Crypto so subsequent writes on the same path know the exact post-commit
+ * blob SHA without an extra network round-trip.
+ */
+async function computeGitBlobSha1(content: string): Promise<string | null> {
+	const subtle = globalThis.crypto?.subtle;
+	if (!subtle) return null;
+	const body = new TextEncoder().encode(content);
+	const header = new TextEncoder().encode(`blob ${body.byteLength}\0`);
+	const buf = new Uint8Array(header.byteLength + body.byteLength);
+	buf.set(header, 0);
+	buf.set(body, header.byteLength);
+	const digest = await subtle.digest('SHA-1', buf);
+	return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }

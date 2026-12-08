@@ -2,15 +2,47 @@
 	import Search from '@lucide/svelte/icons/search';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import UserCheck from '@lucide/svelte/icons/user-check';
 	import X from '@lucide/svelte/icons/x';
 	import { getStores } from '$lib/state';
-	import type { FilterState } from '$lib/state/filter.svelte';
+	import {
+		getSelectedAssignees,
+		UNASSIGNED_ASSIGNEE,
+		type FilterState
+	} from '$lib/state/filter.svelte';
+	import { readSessionMeta } from '$lib/state/pat-storage';
 	import { findIssueStatus } from '$lib/services/issue-view-filter';
 	import { t } from '$lib/ui/strings';
+	import AssigneeFilterPopover from './AssigneeFilterPopover.svelte';
+
+	const CURRENT_USER_STORAGE_KEY = 'quill.md.currentUserId';
+	const COLLAB_NAME_STORAGE_KEY = 'quill.md.collabName';
+
+	function readStorage(key: string): string | null {
+		if (typeof localStorage === 'undefined') return null;
+		try {
+			const value = localStorage.getItem(key)?.trim();
+			return value ? value : null;
+		} catch {
+			return null;
+		}
+	}
+
+	function writeStorage(key: string, value: string): void {
+		if (typeof localStorage === 'undefined') return;
+		try {
+			localStorage.setItem(key, value);
+		} catch {
+			// Best effort — storage may be unavailable in private contexts.
+		}
+	}
 
 	let { compact = false }: { compact?: boolean } = $props();
 	const { config, templates, issues, filter, view } = getStores();
 	let expanded = $state(false);
+	let assigneePopoverOpen = $state(false);
+	let pendingMyIssuesPick = $state(false);
+	let savedUserId = $state<string | null>(readStorage(CURRENT_USER_STORAGE_KEY));
 	const panelId = $props.id();
 	const statuses = $derived(config.config?.statuses ?? []);
 	const status = $derived(
@@ -27,17 +59,72 @@
 		}
 		return Array.from(names, ([id, name]) => ({ id, name }));
 	});
-	const assignees = $derived.by(() => {
+	const assigneeStats = $derived.by(() => {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- Rebuilt from repository data.
 		const names = new Map(config.config?.users?.map(({ id, name }) => [id, name]));
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- Rebuilt from repository data.
+		const counts = new Map<string, number>();
+		let unassignedCount = 0;
+
 		for (const { issue } of issues.byId.values()) {
-			const id = issue.fields.assignee;
-			if (id && !names.has(id)) names.set(id, id);
+			const id = issue.fields.assignee?.trim() ?? '';
+			if (!id) {
+				unassignedCount += 1;
+				continue;
+			}
+			if (!names.has(id)) names.set(id, id);
+			counts.set(id, (counts.get(id) ?? 0) + 1);
 		}
-		return Array.from(names, ([id, name]) => ({ id, name })).sort((a, b) =>
-			a.name.localeCompare(b.name)
-		);
+
+		const list = Array.from(names, ([id, name]) => ({
+			id,
+			name,
+			count: counts.get(id) ?? 0
+		})).sort((a, b) => a.name.localeCompare(b.name));
+
+		return { list, unassignedCount };
 	});
+	const assignees = $derived(assigneeStats.list);
+	const unassignedCount = $derived(assigneeStats.unassignedCount);
+	const assigneeSelectOptions = $derived([
+		...assignees,
+		{ id: UNASSIGNED_ASSIGNEE, name: t('filter.unassigned') }
+	]);
+	const selectedAssignees = $derived(getSelectedAssignees(filter.filter));
+	const singleSelectAssigneeValue = $derived(
+		selectedAssignees.length === 1 ? selectedAssignees[0] : ''
+	);
+	const currentUserId = $derived.by(() => {
+		if (savedUserId) {
+			const exact = assignees.find((entry) => entry.id === savedUserId);
+			if (exact) return exact.id;
+			const savedLower = savedUserId.toLowerCase();
+			const loose = assignees.find(
+				(entry) => entry.id.toLowerCase() === savedLower || entry.name.toLowerCase() === savedLower
+			);
+			if (loose) return loose.id;
+		}
+		const sessionMeta = readSessionMeta();
+		const candidates = [
+			readStorage(COLLAB_NAME_STORAGE_KEY),
+			sessionMeta?.authorLogin,
+			sessionMeta?.displayName
+		];
+		for (const raw of candidates) {
+			const needle = raw?.trim().toLowerCase();
+			if (!needle) continue;
+			const match = assignees.find(
+				(entry) => entry.id.toLowerCase() === needle || entry.name.toLowerCase() === needle
+			);
+			if (match) return match.id;
+		}
+		return null;
+	});
+	const isMyIssuesActive = $derived(
+		Boolean(
+			currentUserId && selectedAssignees.length === 1 && selectedAssignees[0] === currentUserId
+		)
+	);
 	const sprints = $derived(
 		Array.from(issues.byId.values())
 			.filter(({ issue }) => issue.fields.issueType === 'sprint')
@@ -55,35 +142,45 @@
 	function nameFor(options: readonly { id: string; name: string }[], id: string): string {
 		return options.find((option) => option.id === id)?.name ?? id;
 	}
-	type Chip = { key: keyof FilterState; text: string };
+	type Chip = { id: string; key: keyof FilterState; value?: string; text: string };
 	const active = $derived.by(() => {
 		const state = filter.filter;
 		const chips: Chip[] = [];
 		if (state.q)
 			chips.push({
+				id: 'q',
 				key: 'q',
 				text: t('filter.chip', { label: t('filter.searchLabel'), value: state.q })
 			});
 		if (state.status)
 			chips.push({
+				id: 'status',
 				key: 'status',
 				text: t('filter.chip', { label: t('filter.statusLabel'), value: nameFor(statuses, status) })
 			});
 		if (state.type)
 			chips.push({
+				id: 'type',
 				key: 'type',
 				text: t('filter.chip', { label: t('filter.typeLabel'), value: nameFor(types, state.type) })
 			});
-		if (state.assignee)
+		for (const assigneeId of selectedAssignees) {
 			chips.push({
+				id: `assignee:${assigneeId}`,
 				key: 'assignee',
+				value: assigneeId,
 				text: t('filter.chip', {
 					label: t('filter.assigneeLabel'),
-					value: nameFor(assignees, state.assignee)
+					value:
+						assigneeId === UNASSIGNED_ASSIGNEE
+							? t('filter.unassigned')
+							: nameFor(assignees, assigneeId)
 				})
 			});
+		}
 		if (state.statusCategory && state.statusCategory !== 'all')
 			chips.push({
+				id: 'statusCategory',
 				key: 'statusCategory',
 				text: t('filter.chip', {
 					label: t('filter.statusCategoryLabel'),
@@ -92,6 +189,7 @@
 			});
 		if (state.sprintId)
 			chips.push({
+				id: 'sprintId',
 				key: 'sprintId',
 				text: t('filter.chip', {
 					label: t('filter.sprintLabel'),
@@ -100,6 +198,7 @@
 			});
 		if (state.label)
 			chips.push({
+				id: 'label',
 				key: 'label',
 				text: t('filter.chip', { label: t('filter.labelLabel'), value: state.label })
 			});
@@ -107,6 +206,7 @@
 			const range = state[key];
 			if (range)
 				chips.push({
+					id: key,
 					key,
 					text: t('filter.dateChip', {
 						label: t(key === 'creationDate' ? 'filter.createdLabel' : 'filter.updatedLabel'),
@@ -121,21 +221,57 @@
 	});
 	const extraCount = $derived(active.filter(({ key }) => key !== 'q' && key !== 'status').length);
 
+	$effect(() => {
+		if (!assigneePopoverOpen) {
+			pendingMyIssuesPick = false;
+		}
+	});
+
 	function select(key: keyof FilterState, value: string): void {
+		if (key === 'assignee') {
+			filter.set({ assignees: value ? [value] : [] });
+			return;
+		}
 		const patch = { [key]: value || undefined };
 		// Completion and exact status are alternative ways to narrow workflow state.
 		if (key === 'status') filter.set({ ...patch, statusCategory: undefined });
 		else if (key === 'statusCategory') filter.set({ ...patch, status: undefined });
 		else filter.set(patch);
 	}
-	function remove(key: keyof FilterState): void {
-		if (key === 'creationDate' || key === 'updatedDate') {
+	function handleAssigneesChange(next: string[]): void {
+		filter.set({ assignees: next });
+	}
+	function handleSetCurrentUser(userId: string): void {
+		writeStorage(CURRENT_USER_STORAGE_KEY, userId);
+		savedUserId = userId;
+		if (pendingMyIssuesPick) {
+			pendingMyIssuesPick = false;
+			filter.set({ assignees: [userId] });
+			assigneePopoverOpen = false;
+		}
+	}
+	function toggleMyIssues(): void {
+		if (currentUserId) {
+			pendingMyIssuesPick = false;
+			filter.set({ assignees: isMyIssuesActive ? [] : [currentUserId] });
+			return;
+		}
+		expanded = true;
+		assigneePopoverOpen = true;
+		pendingMyIssuesPick = true;
+	}
+	function remove(chip: Chip): void {
+		if (chip.key === 'assignee' && chip.value !== undefined) {
+			filter.set({ assignees: selectedAssignees.filter((id) => id !== chip.value) });
+			return;
+		}
+		if (chip.key === 'creationDate' || chip.key === 'updatedDate') {
 			const params = filter.serialize();
-			const prefix = key === 'creationDate' ? 'created' : 'updated';
+			const prefix = chip.key === 'creationDate' ? 'created' : 'updated';
 			params.delete(prefix + '_from');
 			params.delete(prefix + '_to');
 			filter.parse(params);
-		} else filter.set({ [key]: undefined });
+		} else filter.set({ [chip.key]: undefined });
 	}
 	function reset(): void {
 		const groupBy = filter.filter.groupBy;
@@ -171,6 +307,19 @@
 			{#if extraCount}<span class="filter-count">{extraCount}</span>{/if}
 			<ChevronDown size={16} aria-hidden="true" />
 		</button>
+		{#if !isGraph && assignees.length > 0}
+			<button
+				type="button"
+				class="control my-issues-btn"
+				class:active={isMyIssuesActive}
+				aria-pressed={isMyIssuesActive}
+				data-testid="filter-my-issues"
+				onclick={toggleMyIssues}
+			>
+				<UserCheck size={16} aria-hidden="true" />
+				<span>{t('filter.myIssues')}</span>
+			</button>
+		{/if}
 	</div>
 	<div id={panelId} hidden={!expanded} class="filter-panel">
 		<p class="filter-help">{t('filter.help')}</p>
@@ -183,13 +332,24 @@
 				t('filter.allTypes')
 			)}
 			{#if !isGraph}
-				{@render selector(
-					'assignee',
-					t('filter.assigneeLabel'),
-					filter.filter.assignee ?? '',
-					assignees,
-					t('filter.anyone')
-				)}
+				<div class="assignee-filter-group">
+					{@render selector(
+						'assignee',
+						t('filter.assigneeLabel'),
+						singleSelectAssigneeValue,
+						assigneeSelectOptions,
+						t('filter.anyone')
+					)}
+					<AssigneeFilterPopover
+						{assignees}
+						{unassignedCount}
+						selected={selectedAssignees}
+						{currentUserId}
+						bind:open={assigneePopoverOpen}
+						onChange={handleAssigneesChange}
+						onSetCurrentUser={handleSetCurrentUser}
+					/>
+				</div>
 				{@render selector(
 					'statusCategory',
 					t('filter.statusCategoryLabel'),
@@ -209,12 +369,12 @@
 	</div>
 	{#if active.length}
 		<div class="active-filters" role="group" aria-label={t('filter.activeLabel')}>
-			{#each active as chip (chip.key)}
+			{#each active as chip (chip.id)}
 				<button
 					type="button"
 					class="filter-chip"
 					aria-label={t('filter.remove', { name: chip.text })}
-					onclick={() => remove(chip.key)}
+					onclick={() => remove(chip)}
 				>
 					<span>{chip.text}</span><X size={14} aria-hidden="true" />
 				</button>
@@ -328,6 +488,30 @@
 		padding: 0.5rem 0.75rem;
 		list-style: none;
 	}
+	.my-issues-btn {
+		grid-column: 1 / -1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		padding: 0.5rem 0.75rem;
+	}
+	.my-issues-btn span {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.my-issues-btn :global(svg) {
+		flex-shrink: 0;
+	}
+	.my-issues-btn.active {
+		border-color: var(--primary);
+		background: var(--primary);
+		color: var(--primary-foreground);
+	}
+	.my-issues-btn.active:hover {
+		background: var(--primary);
+		opacity: 0.92;
+	}
 	.filter-count {
 		padding-inline: 0.375rem;
 		border-radius: var(--radius-sm);
@@ -348,6 +532,12 @@
 	.extra-fields {
 		display: grid;
 		gap: 0.75rem;
+	}
+	.assignee-filter-group {
+		display: grid;
+		gap: 0.375rem;
+		min-width: 0;
+		align-content: start;
 	}
 	.active-filters {
 		display: flex;
@@ -398,15 +588,17 @@
 	.compact .extra-fields {
 		grid-template-columns: minmax(0, 1fr);
 	}
-	.compact .disclosure {
+	.compact .disclosure,
+	.compact .my-issues-btn {
 		justify-content: start;
 	}
 	@media (width >= 40rem) {
 		.primary-filters {
-			grid-template-columns: minmax(12rem, 24rem) minmax(8rem, 12rem) auto;
+			grid-template-columns: minmax(10rem, 20rem) minmax(8rem, 12rem) auto auto;
 			justify-content: start;
 		}
-		.search-field {
+		.search-field,
+		.my-issues-btn {
 			grid-column: auto;
 		}
 		.extra-fields {

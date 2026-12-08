@@ -31,12 +31,19 @@
 	import Download from '@lucide/svelte/icons/download';
 	import MousePointer2 from '@lucide/svelte/icons/mouse-pointer-2';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import Layers from '@lucide/svelte/icons/layers';
 	import FormFields from './FormFields.svelte';
 	import MarkdownPreview from './MarkdownPreview.svelte';
 	import PresenceBar from './PresenceBar.svelte';
 	import PresenceCursors from './PresenceCursors.svelte';
+	import {
+		cloneIssueToEnvironment,
+		findLinkedSiblings,
+		type LinkedSiblingSummary
+	} from '$lib/services/environments';
+	import { brandIssueId } from '$lib/state';
 
-	const { editor, mode, templates, issues, ui, config } = getStores();
+	const { editor, mode, templates, issues, ui, config, environment } = getStores();
 
 	type TabId = 'form' | 'write' | 'preview';
 	type SharedField = 'status' | 'assignee';
@@ -44,8 +51,87 @@
 	let activeTab = $state<TabId>('form');
 	let _userSection = $state<string | null>(null);
 	let focusedField = $state<SharedField | null>(null);
+	let linkedSiblings = $state<readonly LinkedSiblingSummary[]>([]);
+	let cloningToEnv = $state(false);
 
 	const active = $derived(editor.activeId !== null ? editor.draft : null);
+	const activeSyncGroup = $derived(
+		typeof active?.issue.customFields.sync_group === 'string'
+			? active.issue.customFields.sync_group
+			: null
+	);
+	const unlinkedEnvironments = $derived.by(() => {
+		if (!environment?.enabled || !environment.activeEnvId) return [];
+		const linkedIds = new Set(linkedSiblings.map((s) => s.envId));
+		return environment.environments.filter(
+			(env) => env.id !== environment.activeEnvId && !linkedIds.has(env.id)
+		);
+	});
+
+	$effect(() => {
+		const adapter = mode.localAdapter ?? mode.remoteAdapter;
+		const envEnabled = environment?.enabled ?? false;
+		const envId = environment?.activeEnvId ?? null;
+		const cfg = config.config;
+		const group = activeSyncGroup;
+		if (!adapter || !envEnabled || !envId || !cfg || !group) {
+			linkedSiblings = [];
+			return;
+		}
+		let stale = false;
+		void findLinkedSiblings(adapter, group, envId, cfg)
+			.then((rows) => {
+				if (!stale) linkedSiblings = rows;
+			})
+			.catch(() => {
+				if (!stale) linkedSiblings = [];
+			});
+		return () => {
+			stale = true;
+		};
+	});
+
+	async function handleCloneToEnv(targetEnvId: string): Promise<void> {
+		const adapter = mode.localAdapter ?? mode.remoteAdapter;
+		const cfg = config.config;
+		const envId = environment?.activeEnvId;
+		if (!adapter || !cfg || !envId || !active || !targetEnvId || mode.isReadOnly || cloningToEnv) {
+			return;
+		}
+		cloningToEnv = true;
+		try {
+			if (editor.isDirty) {
+				await editor.save();
+			}
+			const current = editor.draft ?? active;
+			const { updatedSource } = await cloneIssueToEnvironment(
+				adapter,
+				current.issue,
+				current.sourcePath,
+				envId,
+				targetEnvId,
+				cfg
+			);
+			if (mode.mode === 'remote' && mode.commitQueue.active) {
+				await mode.commitQueue.flushNow(
+					`chore(quill.md): link issue to environment ${targetEnvId} [skip ci]`
+				);
+			}
+			await issues.load();
+			await editor.open(brandIssueId(updatedSource.issue.id));
+			const nextGroup = updatedSource.issue.customFields.sync_group;
+			if (typeof nextGroup === 'string') {
+				linkedSiblings = await findLinkedSiblings(adapter, nextGroup, envId, cfg);
+			}
+		} finally {
+			cloningToEnv = false;
+		}
+	}
+
+	function openSiblingInEnv(sibling: LinkedSiblingSummary): void {
+		if (!environment) return;
+		environment.setActiveEnv(sibling.envId, { openIssueId: sibling.issueId });
+	}
 
 	const template = $derived(
 		active ? (templates.byType.get(active.issue.fields.issueType) ?? null) : null
@@ -94,6 +180,11 @@
 	 */
 	const queueError = $derived(isRemote ? mode.commitQueue.lastError : null);
 	const isRemoteError = $derived(queueError !== null && isAnyRemoteError(queueError));
+	const localConflictError = $derived(
+		editor.activeId !== null
+			? (issues.errors.get(editor.activeId)?.find((e) => e.field === 'conflict') ?? null)
+			: null
+	);
 
 	const tabList = $derived([
 		{ id: 'form' as TabId, label: t('editor.tabs.form') },
@@ -324,6 +415,57 @@
 			<PresenceCursors />
 		{/if}
 
+		{#if environment?.enabled && active}
+			<div
+				class="flex flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-4 py-2 text-xs sm:px-7"
+				data-testid="editor-linked-environments"
+			>
+				<span class="inline-flex items-center gap-1.5 font-semibold text-muted-foreground">
+					<Layers class="h-3.5 w-3.5" aria-hidden="true" />
+					{t('environments.linked.heading')}:
+				</span>
+
+				{#if linkedSiblings.length > 0}
+					{#each linkedSiblings as sib (sib.envId + ':' + sib.issueId)}
+						<button
+							type="button"
+							class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-muted"
+							onclick={() => openSiblingInEnv(sib)}
+							title={t('environments.linked.openInEnv', { env: sib.envName })}
+							data-testid="editor-linked-sibling-{sib.envId}"
+						>
+							<span class="font-semibold">{sib.envName}</span>
+							<span class="opacity-60">·</span>
+							<span class="text-muted-foreground">{sib.status}</span>
+						</button>
+					{/each}
+				{:else}
+					<span class="text-muted-foreground">{t('environments.linked.empty')}</span>
+				{/if}
+
+				{#if !mode.isReadOnly && unlinkedEnvironments.length > 0}
+					<select
+						class="ml-auto rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+						disabled={cloningToEnv}
+						aria-label={t('environments.linked.cloneTo')}
+						onchange={(e) => {
+							const val = e.currentTarget.value;
+							e.currentTarget.value = '';
+							if (val) void handleCloneToEnv(val);
+						}}
+						data-testid="editor-clone-to-env"
+					>
+						<option value="">
+							{cloningToEnv ? t('environments.linked.cloning') : t('environments.linked.cloneTo')}
+						</option>
+						{#each unlinkedEnvironments as env (env.id)}
+							<option value={env.id}>{env.name} ({env.path})</option>
+						{/each}
+					</select>
+				{/if}
+			</div>
+		{/if}
+
 		{#if editor.integrityWarning}
 			<div class="px-2 pt-2" data-testid="editor-panel-integrity-warning">
 				<Alert variant="warning">
@@ -345,6 +487,29 @@
 				<Alert variant="error">
 					{queueError.message}
 					<Button variant="secondary" size="sm" class="ml-2" onclick={pullToRefresh}>
+						{t('common.refresh')}
+					</Button>
+				</Alert>
+			</div>
+		{/if}
+
+		{#if localConflictError}
+			<div class="px-2 pt-2" data-testid="editor-panel-local-conflict">
+				<Alert variant="error">
+					{t('conflict.localModifiedError')}
+					<Button
+						variant="secondary"
+						size="sm"
+						class="ml-2"
+						onclick={async () => {
+							const id = editor.activeId;
+							await issues.load();
+							if (id) {
+								editor.discard();
+								await editor.open(id);
+							}
+						}}
+					>
 						{t('common.refresh')}
 					</Button>
 				</Alert>

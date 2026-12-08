@@ -41,6 +41,9 @@
 import { untrack } from 'svelte';
 import { assertBrowser } from './_context.ts';
 
+/** Sentinel assignee value representing issues without an assignee. */
+export const UNASSIGNED_ASSIGNEE = '__unassigned__';
+
 /** Inclusive date range (ISO `YYYY-MM-DD` strings, per ERS §6.1.3). */
 export interface DateRange {
 	readonly from?: string;
@@ -57,6 +60,7 @@ export interface DateRange {
 export interface FilterState {
 	status?: string;
 	assignee?: string;
+	assignees?: readonly string[];
 	label?: string;
 	type?: string;
 	q?: string;
@@ -65,6 +69,11 @@ export interface FilterState {
 	statusCategory?: 'open' | 'closed' | 'all';
 	creationDate?: DateRange;
 	updatedDate?: DateRange;
+}
+
+/** Return the active assignee filter values as a normalized array. */
+export function getSelectedAssignees(state: FilterState): string[] {
+	return state.assignees ? [...state.assignees] : state.assignee ? [state.assignee] : [];
 }
 
 /** Flat keys that live at the top level of the URL query. */
@@ -80,7 +89,11 @@ const SCALAR_KEYS = [
 ] as const;
 /** Date-range field names; encoded as `<field>_from` / `<field>_to`. */
 const DATE_FIELDS = ['created', 'updated'] as const;
-const ALL_KEYS = [...SCALAR_KEYS, ...DATE_FIELDS.flatMap((f) => [`${f}_from`, `${f}_to`])] as const;
+const ALL_KEYS = [
+	...SCALAR_KEYS,
+	'assignees',
+	...DATE_FIELDS.flatMap((f) => [`${f}_from`, `${f}_to`])
+] as const;
 type KnownKey = (typeof ALL_KEYS)[number];
 
 function isKnownKey(k: string): k is KnownKey {
@@ -139,6 +152,22 @@ export function createFilterStore(): FilterStore {
 		return trimmed;
 	}
 
+	function normalizeAssigneeList(values: readonly string[] | undefined): string[] {
+		if (!values || values.length === 0) return [];
+		// Local deduplication set built per call; never escapes into reactive state.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const seen = new Set<string>();
+		const out: string[] = [];
+		for (const raw of values) {
+			const cleaned = normalize(raw);
+			if (cleaned !== undefined && !seen.has(cleaned)) {
+				seen.add(cleaned);
+				out.push(cleaned);
+			}
+		}
+		return out;
+	}
+
 	function set(patch: Partial<FilterState>): void {
 		assertBrowser();
 		const next: FilterState = { ...untrack(() => filter) };
@@ -155,6 +184,20 @@ export function createFilterStore(): FilterStore {
 				const cleaned = normalize(v as string | undefined);
 				if (cleaned === undefined) delete next[k as keyof FilterState];
 				else (next as Record<string, string>)[k] = cleaned;
+				if (k === 'assignee') delete next.assignees;
+			}
+		}
+		if ('assignees' in patch) {
+			const cleaned = normalizeAssigneeList(patch.assignees);
+			if (cleaned.length === 0) {
+				delete next.assignees;
+				delete next.assignee;
+			} else if (cleaned.length === 1) {
+				next.assignee = cleaned[0];
+				delete next.assignees;
+			} else {
+				next.assignees = cleaned;
+				delete next.assignee;
 			}
 		}
 		for (const field of DATE_FIELDS) {
@@ -195,6 +238,9 @@ export function createFilterStore(): FilterStore {
 			const value = filter[key];
 			if (value !== undefined) out.set(key, value);
 		}
+		if (filter.assignees && filter.assignees.length > 0) {
+			out.set('assignees', filter.assignees.join(','));
+		}
 		for (const field of DATE_FIELDS) {
 			const targetKey = field === 'created' ? 'creationDate' : 'updatedDate';
 			const range = filter[targetKey];
@@ -211,6 +257,16 @@ export function createFilterStore(): FilterStore {
 		for (const key of SCALAR_KEYS) {
 			const value = normalize(params.get(key));
 			if (value !== undefined) (next as Record<string, string>)[key] = value;
+		}
+		const rawAssignees = params.get('assignees');
+		if (rawAssignees !== null) {
+			const cleaned = normalizeAssigneeList(rawAssignees.split(','));
+			if (cleaned.length === 1) {
+				next.assignee = cleaned[0];
+			} else if (cleaned.length >= 2) {
+				next.assignees = cleaned;
+				delete next.assignee;
+			}
 		}
 		for (const field of DATE_FIELDS) {
 			const from = normalize(params.get(`${field}_from`), true);

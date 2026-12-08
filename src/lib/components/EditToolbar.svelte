@@ -33,6 +33,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import NewIssueModal from './NewIssueModal.svelte';
 	import EmptyTrashModal from './EmptyTrashModal.svelte';
+	import ConflictResolutionModal from './ConflictResolutionModal.svelte';
 	import WorkspaceHeader from './WorkspaceHeader.svelte';
 	import { getStores } from '$lib/state';
 	import { matchesIssueViewFilter } from '$lib/services/issue-view-filter';
@@ -52,10 +53,13 @@
 	const dirtyCount = $derived(stores.issues.dirty.size);
 	const pendingDepth = $derived(commitQueue.depth);
 	const queueError = $derived(commitQueue.lastError);
+	const queueConflicts = $derived(commitQueue.conflicts);
 	const isFlushing = $derived(commitQueue.flushing);
 
 	let newIssueOpen = $state(false);
 	let emptyTrashOpen = $state(false);
+	let conflictModalOpen = $state(false);
+	let resolvingConflict = $state(false);
 	let refreshing = $state(false);
 	let importing = $state(false);
 	let refreshError = $state<string | null>(null);
@@ -167,6 +171,59 @@
 
 	async function pushNow(): Promise<void> {
 		await commitQueue.flushNow('chore(quill.md): push pending changes');
+	}
+
+	function reconcileRemoteConflict(item: {
+		path: string;
+		remoteContent: string | null;
+		remoteSha?: string | null;
+	}): void {
+		const adapter = stores.mode.remoteAdapter as {
+			reconcileRemoteFile?: (path: string, content: string | null, sha: string | null) => void;
+		} | null;
+		if (adapter && typeof adapter.reconcileRemoteFile === 'function') {
+			const sha = item.remoteSha ?? null;
+			adapter.reconcileRemoteFile(item.path, sha === null ? null : item.remoteContent, sha);
+		}
+	}
+
+	async function handleResolveConflict(
+		path: string,
+		resolution: 'keep_mine' | 'keep_theirs'
+	): Promise<void> {
+		resolvingConflict = true;
+		const target = commitQueue.conflicts.find((c) => c.path === path) ?? null;
+		try {
+			await commitQueue.resolveConflict(path, resolution);
+			if (resolution === 'keep_theirs') {
+				if (target) reconcileRemoteConflict(target);
+				await stores.issues.load();
+			}
+			if (commitQueue.conflicts.length === 0) {
+				conflictModalOpen = false;
+			}
+		} finally {
+			resolvingConflict = false;
+		}
+	}
+
+	async function handleResolveAllConflicts(resolution: 'keep_mine' | 'keep_theirs'): Promise<void> {
+		resolvingConflict = true;
+		const snapshot = commitQueue.conflicts.slice();
+		try {
+			await commitQueue.resolveAllConflicts(resolution);
+			if (resolution === 'keep_theirs') {
+				for (const item of snapshot) {
+					reconcileRemoteConflict(item);
+				}
+				await stores.issues.load();
+			}
+			if (commitQueue.conflicts.length === 0) {
+				conflictModalOpen = false;
+			}
+		} finally {
+			resolvingConflict = false;
+		}
 	}
 
 	async function signOut(): Promise<void> {
@@ -337,6 +394,17 @@
 			<div class="mt-2 w-full">
 				<Alert variant="error">
 					{queueError.message}
+					{#if queueConflicts.length > 0}
+						<Button
+							variant="primary"
+							size="sm"
+							class="ml-2"
+							onclick={() => (conflictModalOpen = true)}
+							data-testid="toolbar-resolve-conflicts"
+						>
+							{t('conflict.resolveButton')}
+						</Button>
+					{/if}
 					{#if queueError.name === 'RemoteConflictError'}
 						<Button variant="secondary" size="sm" class="ml-2" onclick={refresh}
 							>{t('editToolbar.pullToRefresh')}</Button
@@ -444,6 +512,15 @@
 {/snippet}
 
 <NewIssueModal bind:open={newIssueOpen} onclose={() => (newIssueOpen = false)} />
+
+<ConflictResolutionModal
+	open={conflictModalOpen}
+	conflicts={queueConflicts}
+	busy={resolvingConflict}
+	onresolve={handleResolveConflict}
+	onresolveall={handleResolveAllConflicts}
+	onclose={() => (conflictModalOpen = false)}
+/>
 
 {#if !isRemote}
 	<EmptyTrashModal

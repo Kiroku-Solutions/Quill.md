@@ -24,6 +24,10 @@ export { createModeStore, RemotePatRequiredError } from './mode.svelte.ts';
 export type { ConfigStatus, ConfigStore } from './config.svelte.ts';
 export { createConfigStore } from './config.svelte.ts';
 
+// ─── Environments ─────────────────────────────────────────────────────────
+export type { EnvironmentStore } from './environment.svelte.ts';
+export { createEnvironmentStore } from './environment.svelte.ts';
+
 // ─── Templates ────────────────────────────────────────────────────────────
 export type { TemplatesStatus, TemplatesStore } from './templates.svelte.ts';
 export { createTemplatesStore } from './templates.svelte.ts';

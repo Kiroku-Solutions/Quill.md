@@ -456,7 +456,18 @@ export const es: Translations = {
 		viewLevel: 'Agrupar por',
 		flat: 'Sin agrupar',
 		groupBySprint: 'Sprint',
-		groupByEpic: 'Épica'
+		groupByEpic: 'Épica',
+		myIssues: 'Mis incidencias',
+		unassigned: 'Sin asignar',
+		selectAssignees: 'Filtrar miembros…',
+		assigneesSelected: (params: Params) => `${params.n} asignados`,
+		assigneePopoverLabel: 'Filtrar por asignados',
+		assigneeSearchLabel: 'Buscar asignados',
+		assigneeSearchPlaceholder: 'Buscar miembros…',
+		meBadge: 'Yo',
+		setAsMeAria: (params: Params) => `Marcar a ${params.name} como yo`,
+		noMatchingAssignees: 'No hay miembros coincidentes.',
+		clearAssignees: 'Limpiar asignados'
 	},
 
 	theme: {
@@ -677,5 +688,98 @@ export const es: Translations = {
 			'Puedes volver a esta sección en cualquier momento desde Deploy / CI en la barra lateral o desde Ajustes.',
 		dismissButton: 'Entendido, hacerlo después',
 		openFullSection: 'Abrir sección completa de Deploy / CI'
+	},
+	conflict: {
+		title: 'Resolver conflictos de sincronización',
+		closeAria: 'Cerrar diálogo de resolución de conflictos',
+		countBadge: (params: Params) => `${params.n} conflicto${params.n === 1 ? '' : 's'}`,
+		description:
+			'Otro colaborador modificó el mismo archivo en la rama remota mientras editabas. Elige qué versión conservar para cada archivo.',
+		bulkLabel: 'Aplicar a todos los conflictos:',
+		keepAllTheirs: 'Conservar todos los remotos',
+		keepAllMine: 'Conservar todos los míos',
+		badgeDelete: 'Eliminado localmente',
+		badgeRemoteDeleted: 'Eliminado en remoto',
+		badgeModified: 'Modificado en ambos lados',
+		showPreview: 'Comparar versiones',
+		hidePreview: 'Ocultar comparación',
+		localLabel: 'Tu versión local',
+		remoteLabel: 'Versión remota',
+		deletedLocally: '(Este archivo fue eliminado localmente)',
+		deletedRemotely: '(Este archivo fue eliminado en la rama remota)',
+		keepTheirs: 'Conservar remoto',
+		keepMine: 'Conservar el mío',
+		empty: 'Todos los conflictos resueltos.',
+		cancel: 'Cerrar',
+		resolveButton: 'Resolver conflictos',
+		autoRebasedNotice: 'Auto-rebased sobre los últimos cambios remotos.',
+		localModifiedError:
+			'Este archivo fue modificado externamente en disco desde que se cargó. Recarga antes de guardar para no sobrescribir cambios externos.'
+	},
+	environments: {
+		settingsHeading: 'Entornos e Idiomas',
+		settingsDescription:
+			'Escala tu carpeta .quill.md/ en entornos por idioma (metadatos sincronizados) o etapas de despliegue (dev / qa / prod) con issues conectados.',
+		settingsButton: 'Configurar entornos',
+		wizard: {
+			title: 'Configurar Entornos',
+			subtitle:
+				'Organiza la documentación dentro de .quill.md/envs/ para múltiples idiomas, etapas de despliegue o ámbitos personalizados sin afectar proyectos simples.',
+			step1Badge: 'Paso 1 de 2 — Propósito',
+			step2Badge: 'Paso 2 de 2 — Personalizar',
+			choosePreset: '¿Cómo quieres organizar tus entornos?',
+			presetLanguagesTitle: 'Idiomas (ej. Español e Inglés)',
+			presetLanguagesDesc:
+				'Mantén la documentación traducida mientras se sincronizan automáticamente estado, asignado, fechas, prioridad y sprint entre idiomas.',
+			presetLanguagesBadge: 'Sincroniza metadatos',
+			presetStagesTitle: 'Etapas / Ambientes (Dev, QA, Prod)',
+			presetStagesDesc:
+				'Gestiona el trabajo por etapa con issues vinculados entre sí manteniendo estado y avance independientes en cada etapa.',
+			presetStagesBadge: 'Estado independiente',
+			presetHybridTitle: 'Híbrido / Personalizado (Idiomas + Etapas)',
+			presetHybridDesc:
+				'Combina carpetas anidadas (ej. es/qa, es/prod, en/qa, en/prod) y elige la política de sincronización por entorno.',
+			presetHybridBadge: 'Rutas flexibles',
+			configureTitle: 'Revisa y personaliza tus entornos',
+			syncPolicyInfo:
+				'La sincronización de metadatos propaga estado, asignado, etiquetas, fechas, prioridad y story points conservando título y cuerpo en cada idioma. Solo vínculo mantiene el estado independiente por etapa.',
+			fieldName: 'Nombre',
+			fieldNamePlaceholder: 'ej. Español, QA, Producción',
+			fieldPath: 'Ruta de carpeta (bajo .quill.md/envs/)',
+			fieldPathPlaceholder: 'ej. es o es/prod',
+			fieldSyncPolicy: 'Política de sincronización',
+			policyMetadata: 'Sincronizar metadatos (Idiomas)',
+			policyLinkedOnly: 'Solo vínculo (Etapas)',
+			defaultBadge: 'Por defecto',
+			setDefault: 'Definir por defecto',
+			removeEnv: 'Quitar',
+			addEnv: 'Agregar entorno',
+			seedFromRoot:
+				'Copiar y vincular los issues actuales de .quill.md/issues/ dentro de estos entornos',
+			back: 'Atrás',
+			cancel: 'Cancelar',
+			continue: 'Continuar',
+			apply: 'Crear entornos',
+			errorEmptyList: 'Agrega al menos un entorno.',
+			errorEmptyName: 'Cada entorno debe tener un nombre.',
+			errorInvalidPath: 'Usa una ruta relativa válida (letras, números, guiones o barras).',
+			errorDuplicatePath: 'Cada entorno debe tener una ruta única.'
+		},
+		switcher: {
+			ariaLabel: 'Entorno activo',
+			enable: 'Entornos',
+			select: 'Cambiar entorno',
+			manage: 'Administrar entornos…',
+			policyMetadataShort: 'Sincronizado',
+			policyLinkedOnlyShort: 'Etapa'
+		},
+		linked: {
+			heading: 'Vinculado en otros entornos',
+			empty: 'Aún no está vinculado con otros entornos.',
+			cloneTo: 'Vincular a entorno…',
+			cloning: 'Vinculando…',
+			openInEnv: (params: Params) => `Abrir en ${params.env}`,
+			autoSyncedHint: 'El estado y los metadatos se sincronizan automáticamente entre idiomas.'
+		}
 	}
 };

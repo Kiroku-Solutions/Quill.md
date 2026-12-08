@@ -34,6 +34,10 @@
 	import ProxyWarningBanner from './ProxyWarningBanner.svelte';
 	import SettingsPanel from './SettingsPanel.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
+	import EnvironmentSwitcher from './EnvironmentSwitcher.svelte';
+	import EnvironmentWizardModal from './EnvironmentWizardModal.svelte';
+	import { scaffoldEnvironments } from '$lib/services/environments';
+	import type { EnvironmentsConfig } from '$lib/types';
 	import { getStores } from '$lib/state';
 	import Bird from '$lib/assets/Bird.svg';
 
@@ -95,8 +99,38 @@
 
 	const indicatorText = $derived(folderName ?? repoLabel ?? null);
 
+	let envWizardSubmitting = $state(false);
+
 	function toggleSettings(): void {
 		stores.ui.toggleSettings();
+	}
+
+	async function handleApplyEnvironments(
+		envsConfig: EnvironmentsConfig,
+		options: { seedFromRoot: boolean }
+	): Promise<void> {
+		const adapter = stores.mode.localAdapter ?? stores.mode.remoteAdapter;
+		const currentCfg = stores.config.config;
+		if (!adapter || !currentCfg || stores.mode.isReadOnly || envWizardSubmitting) return;
+
+		envWizardSubmitting = true;
+		try {
+			const { updatedConfig } = await scaffoldEnvironments(adapter, currentCfg, envsConfig, {
+				seedFromRoot: options.seedFromRoot
+			});
+			await stores.config.save(updatedConfig);
+			if (stores.config.status === 'error') return;
+			if (stores.mode.mode === 'remote' && stores.mode.commitQueue.active) {
+				await stores.mode.commitQueue.flushNow(
+					'chore(quill.md): configure project environments [skip ci]'
+				);
+			}
+			stores.environment?.setActiveEnv(envsConfig.default_env);
+			await stores.issues.load();
+			stores.ui.closeEnvWizard?.();
+		} finally {
+			envWizardSubmitting = false;
+		}
 	}
 
 	function handleCancel(): void {
@@ -171,6 +205,17 @@
 	</div>
 
 	<div class="flex shrink-0 items-center gap-2">
+		{#if (mode === 'local' || mode === 'remote') && stores.environment}
+			<EnvironmentSwitcher
+				enabled={stores.environment.enabled}
+				environments={stores.environment.environments}
+				activeEnvId={stores.environment.activeEnvId}
+				disabled={stores.mode.isReadOnly && !stores.environment.enabled}
+				onselect={(envId) => stores.environment?.setActiveEnv(envId)}
+				onopenwizard={() => stores.ui.openEnvWizard?.()}
+			/>
+		{/if}
+
 		{#if !isGraphWorkspace && (mode === 'home' || mode === 'local')}
 			<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-foreground"
 				>{badge.label}</span
@@ -207,3 +252,12 @@
 
 <!-- 6H Settings Panel -->
 <SettingsPanel />
+
+<EnvironmentWizardModal
+	open={Boolean(stores.ui.envWizardOpen)}
+	initialConfig={stores.config.config?.environments ?? null}
+	hasExistingRootIssues={stores.issues.issues.length > 0}
+	submitting={envWizardSubmitting}
+	onclose={() => stores.ui.closeEnvWizard?.()}
+	onapply={handleApplyEnvironments}
+/>
