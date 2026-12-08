@@ -142,11 +142,15 @@
 			);
 			await Promise.all([stores.config.load(), stores.templates.load()]);
 			await stores.issues.load();
-			if (stores.mode.isReadOnly && stores.config.config === null) {
-				await stores.mode.signOut();
-				throw new Error(t('home.remoteUninitialized'));
+			if (stores.config.config === null) {
+				if (stores.mode.isReadOnly) {
+					await stores.mode.signOut();
+					throw new Error(t('home.remoteUninitialized'));
+				}
+				await goto(resolve('/wizard'));
+			} else {
+				await goto(resolve('/remote'));
 			}
-			await goto(resolve('/remote'));
 		} catch (cause) {
 			remoteError =
 				cause instanceof RemoteBranchMissingError

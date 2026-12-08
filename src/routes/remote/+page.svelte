@@ -37,6 +37,8 @@
 	onMount(async () => {
 		if (stores.mode.mode !== 'remote') {
 			await goto(resolve('/'));
+		} else if (stores.config.config === null && !stores.mode.isReadOnly) {
+			await goto(resolve('/wizard'));
 		}
 	});
 </script>

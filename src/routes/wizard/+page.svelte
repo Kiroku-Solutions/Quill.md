@@ -54,17 +54,31 @@
 
 	const selectedPreset = $derived(activePresets.find((preset) => preset.id === selectedPresetId));
 	const canApply = $derived(path === 'builtin' && selectedPresetId !== null && !isApplying);
+	const activeAdapter = $derived(
+		stores.mode.localAdapter ?? (!stores.mode.isReadOnly ? stores.mode.remoteAdapter : null)
+	);
+	const targetRoute = $derived(
+		stores.mode.mode === 'remote' ? resolve('/remote') : resolve('/local')
+	);
 
 	onMount(() => {
-		// If the wizard is opened without a bound local adapter, send
-		// the user back home — the wizard cannot write anywhere.
-		if (stores.mode.localAdapter === null) {
+		// If the wizard is opened without a writable adapter (local or remote),
+		// send the user back home — the wizard cannot write anywhere.
+		if (activeAdapter === null) {
 			void goto(resolve('/'));
 		}
 	});
 
+	async function flushIfRemote(): Promise<void> {
+		if (stores.mode.mode === 'remote' && stores.mode.commitQueue.active) {
+			await stores.mode.commitQueue.flushNow(
+				'chore(quill.md): initialize project via wizard [skip ci]'
+			);
+		}
+	}
+
 	async function apply(): Promise<void> {
-		const adapter = stores.mode.localAdapter;
+		const adapter = activeAdapter;
 		if (!adapter) {
 			applyError = t('wizard.noFolder');
 			return;
@@ -80,10 +94,11 @@
 				overwriteTemplates: true,
 				config: preset.config
 			});
+			await flushIfRemote();
 			// Re-load the affected stores so the UI reflects the new files.
 			await Promise.all([stores.config.load(), stores.templates.load()]);
 			await stores.issues.load();
-			await goto(resolve('/local'));
+			await goto(targetRoute);
 		} catch (cause) {
 			applyError = (cause as Error).message;
 		} finally {
@@ -92,7 +107,7 @@
 	}
 
 	async function applyCustomTemplate(tmpl: Template): Promise<void> {
-		const adapter = stores.mode.localAdapter;
+		const adapter = activeAdapter;
 		if (!adapter) {
 			applyError = t('wizard.noFolder');
 			return;
@@ -105,9 +120,10 @@
 				overwriteTemplates: true,
 				config: defaultConfig()
 			});
+			await flushIfRemote();
 			await Promise.all([stores.config.load(), stores.templates.load()]);
 			await stores.issues.load();
-			await goto(resolve('/local'));
+			await goto(targetRoute);
 		} catch (cause) {
 			applyError = (cause as Error).message;
 		} finally {
