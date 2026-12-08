@@ -611,14 +611,15 @@ describe('configured status names', () => {
 });
 
 describe('Kanban layout and navigation', () => {
-	it('keeps a UUID card within its lane and describes the actual assignment', async () => {
+	it('renders a basic ID instead of raw UUID while keeping the card within its lane', async () => {
 		const id = '78096126-aded-4762-a4f1-3adc6f4763a1';
 		const issue = makeIssue(id, 'open', 'Sprint 10');
 		issue.fields.assignee = 'ana';
 		activeStub = buildStub([issue, makeIssue('2', 'in_progress', 'Unowned task')], 'local');
 		render(KanbanDndHarness);
-		const card = page.getByRole('button', { name: new RegExp(id + '.*Assignee: ana') });
-		await expect.element(card.getByText('#78096126…')).toBeVisible();
+		const card = page.getByRole('button', { name: /Sprint 10.*Assignee: ana/ });
+		await expect.element(card.getByText('#1', { exact: true })).toBeVisible();
+		await expect.element(card.getByText(/78096126/)).not.toBeInTheDocument();
 		const lane = page.getByRole('group', { name: 'Open', exact: true }).element();
 		expect(card.element().getBoundingClientRect().right).toBeLessThanOrEqual(
 			lane.getBoundingClientRect().right

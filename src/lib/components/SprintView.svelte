@@ -8,8 +8,10 @@
 	import Minus from '@lucide/svelte/icons/minus';
 	import Calendar from '@lucide/svelte/icons/calendar';
 	import type { Issue } from '$lib/types';
+	import { buildBasicIdMap, formatBasicIssueId } from '$lib/ui/issue-id';
 
 	const { issues, editor, mode } = getStores();
+	const basicIds = $derived(buildBasicIdMap(issues.issues));
 
 	// List of all issues
 	const allIssues = $derived(issues.issues.map((li) => li.issue));
@@ -297,7 +299,9 @@
 									>
 										<div class="flex items-center gap-2 truncate">
 											<BookOpen class="h-4 w-4 shrink-0 text-primary" />
-											<span class="text-xs font-semibold text-muted-foreground">#{story.id}</span>
+											<span class="text-xs font-semibold text-muted-foreground"
+												>#{formatBasicIssueId(story.id, basicIds)}</span
+											>
 											<span class="truncate text-sm font-medium text-foreground"
 												>{story.fields.title}</span
 											>
@@ -365,7 +369,7 @@
 												<div class="flex items-center gap-2 truncate">
 													<BookOpen class="h-4 w-4 shrink-0 text-muted-foreground" />
 													<span class="text-xs font-semibold text-muted-foreground"
-														>#{story.id}</span
+														>#{formatBasicIssueId(story.id, basicIds)}</span
 													>
 													<span class="truncate text-sm text-foreground">{story.fields.title}</span>
 												</div>
@@ -415,7 +419,7 @@
 												<div class="flex items-center gap-2 truncate">
 													<BookOpen class="h-4 w-4 shrink-0 text-muted-foreground" />
 													<span class="text-xs font-semibold text-muted-foreground"
-														>#{story.id}</span
+														>#{formatBasicIssueId(story.id, basicIds)}</span
 													>
 													<span class="truncate text-sm text-foreground">{story.fields.title}</span>
 												</div>

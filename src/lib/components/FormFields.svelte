@@ -13,6 +13,7 @@
 	import { getStores } from '$lib/state';
 	import { t } from '$lib/ui/strings';
 	import { Modal, Button } from '$lib/ui';
+	import { formatBasicIssueId } from '$lib/ui/issue-id';
 	import { RELATION_TYPES, type Issue, type Relation, type TemplateField } from '$lib/types';
 
 	type Option = { id: string; name: string; type?: string };
@@ -90,7 +91,9 @@
 
 	function relationTitle(id: string): string {
 		const li = issues.byId.get(id);
-		return li ? li.issue.fields.title : `#${id}`;
+		if (li) return li.issue.fields.title;
+		const basic = formatBasicIssueId(id);
+		return basic ? `#${basic}` : '—';
 	}
 
 	function relationOptions(field: TemplateField): Option[] {

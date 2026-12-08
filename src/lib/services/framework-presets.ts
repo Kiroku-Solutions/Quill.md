@@ -571,6 +571,90 @@ export const FRAMEWORK_PRESETS: FrameworkPreset[] = [
 		]
 	},
 	{
+		id: 'todo',
+		name: 'To-Do',
+		description:
+			'Lightweight task-only setup with two statuses (To Do and Done) and a single To-Do template. Ideal for personal projects or simple checklists without sprints or epics.',
+		config: {
+			product_goal: 'Track and complete tasks cleanly without unnecessary process overhead.',
+			definition_of_done: [],
+			statuses: [
+				{
+					id: 'todo',
+					name: 'To Do',
+					color: '#6b7280',
+					category: 'todo'
+				},
+				{
+					id: 'done',
+					name: 'Done',
+					color: '#10b981',
+					category: 'done'
+				}
+			],
+			default_status: 'todo',
+			labels: [
+				{
+					id: 'urgent',
+					name: 'Urgent',
+					color: '#ef4444'
+				},
+				{
+					id: 'next',
+					name: 'Next',
+					color: '#3b82f6'
+				}
+			],
+			users: [],
+			kanban: {
+				columns: ['todo', 'done']
+			},
+			gantt: {
+				group_by: 'status',
+				default_view: 'weeks'
+			},
+			remote: {
+				provider: 'github',
+				edit_branch: 'quill-md'
+			}
+		},
+		templates: [
+			{
+				id: 'todo',
+				name: 'To-Do',
+				icon: 'check-square',
+				color: '#10b981',
+				default_status: 'todo',
+				fields: [
+					{
+						id: 1,
+						key: 'assignee',
+						name: 'Assignee',
+						type: 'user',
+						obligatory: false
+					},
+					{
+						id: 2,
+						key: 'labels',
+						name: 'Labels',
+						type: 'multi-select',
+						obligatory: false,
+						options_source: 'config.labels'
+					}
+				],
+				sections: [
+					{
+						id: 1,
+						key: 'checklist',
+						name: 'Checklist',
+						obligatory: false,
+						default: '- [ ] '
+					}
+				]
+			}
+		]
+	},
+	{
 		id: 'extreme-programming',
 		name: 'Extreme Programming',
 		description:

@@ -13,11 +13,12 @@
 	import { t } from '$lib/ui/strings';
 	import { i18n } from '$lib/ui/i18n/store.svelte';
 	import { fallbackColor } from '$lib/ui/colors';
-	import { compactIssueId } from '$lib/ui/issue-id';
+	import { buildBasicIdMap, formatBasicIssueId } from '$lib/ui/issue-id';
 	import { findIssueStatus, matchesIssueViewFilter } from '$lib/services/issue-view-filter';
 	import type { LoadedIssue, Issue } from '$lib/types';
 
 	const { issues, filter, config, editor } = getStores();
+	const basicIds = $derived(buildBasicIdMap(issues.byId.values()));
 	const DAY = 86_400_000;
 	const LEFT = 2;
 	const BAR_H = 36;
@@ -152,7 +153,7 @@
 				const labelWidth = short ? (leftLabel ? roomLeft : roomRight) : w - 20;
 				const labelX = short ? (leftLabel ? LEFT : x + w + 8) : x + 10;
 				const id = brandIssueId(issue.id);
-				const compactId = compactIssueId(issue.id);
+				const compactId = formatBasicIssueId(issue.id, basicIds);
 				const status = findIssueStatus(statuses, f.status);
 				bars.push({
 					id,
@@ -356,7 +357,7 @@
 						style:--bar-color={bar.color}
 						role="button"
 						tabindex="0"
-						aria-label={t('gantt.barAria', { id: bar.id, title: bar.title })}
+						aria-label={t('gantt.barAria', { id: bar.compactId, title: bar.title })}
 						aria-describedby={chartId + '-bar-' + bar.id}
 						onclick={() => open(bar.id)}
 						onkeydown={(e) => {
@@ -366,7 +367,7 @@
 							}
 						}}
 					>
-						<title>#{bar.id} · {bar.title} · {bar.status}</title>
+						<title>#{bar.compactId} · {bar.title} · {bar.status}</title>
 						<rect x={bar.x} y={bar.y} width={bar.w} height={bar.h} rx="9" />
 						<foreignObject x={bar.labelX} y={bar.y} width={bar.labelWidth} height={bar.h}>
 							<div class="bar-label" class:align-end={bar.leftLabel} aria-hidden="true">
@@ -420,7 +421,7 @@
 					{#each bars as bar (bar.id)}
 						<tr class="text-foreground transition-colors hover:bg-surface">
 							<td class="px-4 py-3 font-mono text-xs text-muted-foreground"
-								>{bar.id.toString().padStart(4, '0')}</td
+								>{formatBasicIssueId(bar.id, basicIds, true)}</td
 							>
 							<td class="px-4 py-3"
 								><button
@@ -441,7 +442,9 @@
 					{/each}
 					{#each undated as li (li.issue.id)}
 						<tr class="text-muted-foreground transition-colors hover:bg-surface">
-							<td class="px-4 py-3 font-mono text-xs">{li.issue.id.toString().padStart(4, '0')}</td>
+							<td class="px-4 py-3 font-mono text-xs"
+								>{formatBasicIssueId(li.issue.id, basicIds, true)}</td
+							>
 							<td class="px-4 py-3"
 								><button
 									type="button"

@@ -73,12 +73,12 @@ describe('Gantt timeline', () => {
 		expect(open).toHaveBeenCalledWith('1');
 	});
 
-	it('keeps the title readable and the full UUID available when opening the item', async () => {
+	it('displays a basic ID instead of UUID while still opening the item by its underlying ID', async () => {
 		await page.viewport(1440, 800);
 		render(GanttView);
-		const issue = page.getByRole('button', { name: new RegExp(longId) });
+		const issue = page.getByRole('button', { name: 'Item 9: Scheduled item 8' });
 		await expect.element(issue).toHaveTextContent('Scheduled item 8');
-		await expect.element(issue.getByText(longId, { exact: true })).not.toBeInTheDocument();
+		await expect.element(issue.getByText(/f66113dd/)).not.toBeInTheDocument();
 		await expect.element(issue.getByText('Scheduled item 8', { exact: true })).toBeVisible();
 		await issue.click();
 		expect(open).toHaveBeenCalledWith(longId);

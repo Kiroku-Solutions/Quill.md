@@ -42,8 +42,10 @@
 		type LinkedSiblingSummary
 	} from '$lib/services/environments';
 	import { brandIssueId } from '$lib/state';
+	import { buildBasicIdMap, formatBasicIssueId } from '$lib/ui/issue-id';
 
 	const { editor, mode, templates, issues, ui, config, environment } = getStores();
+	const basicIds = $derived(buildBasicIdMap(issues.byId.values()));
 
 	type TabId = 'form' | 'write' | 'preview';
 	type SharedField = 'status' | 'assignee';
@@ -142,7 +144,7 @@
 		template ? template.fields.some((f) => f.key === 'title') : false
 	);
 
-	const idBadge = $derived(active ? String(active.issue.id).padStart(4, '0') : '');
+	const idBadge = $derived(active ? formatBasicIssueId(active.issue.id, basicIds, true) : '');
 	const status = $derived(
 		config.config?.statuses.find((s) => s.id === active?.issue.fields.status)
 	);

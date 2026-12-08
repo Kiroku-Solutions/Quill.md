@@ -7,8 +7,10 @@
 	import FileText from '@lucide/svelte/icons/file-text';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
+	import { buildBasicIdMap, formatBasicIssueId } from '$lib/ui/issue-id';
 
 	const { issues, editor } = getStores();
+	const basicIds = $derived(buildBasicIdMap(issues.issues));
 
 	type GroupTab = 'epic' | 'use-case';
 	let activeTab = $state<GroupTab>('epic');
@@ -133,7 +135,7 @@
 									<FolderOpen class="h-4 w-4" />
 								</span>
 								<h3 class="font-display font-semibold text-foreground">
-									#{epic.id} · {epic.fields.title}
+									#{formatBasicIssueId(epic.id, basicIds)} · {epic.fields.title}
 								</h3>
 							</div>
 							<Badge variant="primary" size="sm">{epic.fields.status}</Badge>
@@ -156,7 +158,7 @@
 										<div class="flex items-center gap-2 truncate">
 											<BookOpen class="h-3.5 w-3.5 shrink-0 text-primary/70" />
 											<span class="shrink-0 text-xs font-semibold text-muted-foreground"
-												>#{story.id}</span
+												>#{formatBasicIssueId(story.id, basicIds)}</span
 											>
 											<span class="truncate text-sm text-foreground">{story.fields.title}</span>
 										</div>
@@ -214,7 +216,7 @@
 									<FileText class="h-4 w-4" />
 								</span>
 								<h3 class="font-display font-semibold text-foreground">
-									#{uc.id} · {uc.fields.title}
+									#{formatBasicIssueId(uc.id, basicIds)} · {uc.fields.title}
 								</h3>
 							</div>
 							<Badge variant="primary" size="sm">{uc.fields.status}</Badge>
@@ -237,7 +239,7 @@
 										<div class="flex items-center gap-2 truncate">
 											<BookOpen class="h-3.5 w-3.5 shrink-0 text-primary/70" />
 											<span class="shrink-0 text-xs font-semibold text-muted-foreground"
-												>#{story.id}</span
+												>#{formatBasicIssueId(story.id, basicIds)}</span
 											>
 											<span class="truncate text-sm text-foreground">{story.fields.title}</span>
 										</div>

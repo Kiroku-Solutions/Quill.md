@@ -24,9 +24,10 @@
 	import Download from '@lucide/svelte/icons/download';
 	import { findIssueStatus, matchesIssueViewFilter } from '$lib/services/issue-view-filter';
 	import AssigneeAvatar from '$lib/ui/AssigneeAvatar.svelte';
-	import { compactIssueId } from '$lib/ui/issue-id';
+	import { buildBasicIdMap, formatBasicIssueId } from '$lib/ui/issue-id';
 
 	const { issues, filter, editor, config, ui } = getStores();
+	const basicIds = $derived(buildBasicIdMap(issues.byId.values()));
 
 	type SortKey = 'id' | 'title' | 'updated_date' | 'status';
 	type SortDir = 'asc' | 'desc';
@@ -42,7 +43,13 @@
 				const dir = sortDir === 'asc' ? 1 : -1;
 				switch (sortKey) {
 					case 'id':
-						return a.issue.id.localeCompare(b.issue.id, undefined, { numeric: true }) * dir;
+						return (
+							formatBasicIssueId(a.issue.id, basicIds).localeCompare(
+								formatBasicIssueId(b.issue.id, basicIds),
+								undefined,
+								{ numeric: true }
+							) * dir
+						);
 					case 'title':
 						return (
 							a.issue.fields.title.localeCompare(b.issue.fields.title, undefined, {
@@ -335,12 +342,13 @@
 						{@const userId = li.issue.fields.assignee}
 						{@const userName =
 							config.config?.users?.find((user) => user.id === userId)?.name || userId}
+						{@const displayId = formatBasicIssueId(li.issue.id, basicIds, true)}
 						<tr
 							class="cursor-pointer text-foreground transition-colors duration-[var(--motion-fast)] hover:bg-muted/30 focus-visible:bg-muted/30 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-inset"
 							tabindex="0"
 							role="button"
 							data-row-id={li.issue.id}
-							aria-label={t('list.rowAria', { id: li.issue.id, title: li.issue.fields.title })}
+							aria-label={t('list.rowAria', { id: displayId, title: li.issue.fields.title })}
 							onclick={() => open(li.issue.id)}
 							onkeydown={(e) =>
 								onRowKeydown(
@@ -348,9 +356,7 @@
 									paginatedRows.findIndex((r) => r.issue.id === li.issue.id)
 								)}
 						>
-							<td class="px-4 py-3 font-mono text-xs text-muted-foreground" title={li.issue.id}
-								>{compactIssueId(li.issue.id).padStart(4, '0')}</td
-							>
+							<td class="px-4 py-3 font-mono text-xs text-muted-foreground">{displayId}</td>
 							<td
 								class="min-w-44 px-4 py-2.5 font-medium [overflow-wrap:anywhere] whitespace-normal lg:min-w-56"
 								>{li.issue.fields.title}</td

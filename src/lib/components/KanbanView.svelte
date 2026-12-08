@@ -8,11 +8,12 @@
 	import { getStores } from '$lib/state';
 	import { IconButton } from '$lib/ui';
 	import AssigneeAvatar from '$lib/ui/AssigneeAvatar.svelte';
-	import { compactIssueId } from '$lib/ui/issue-id';
+	import { buildBasicIdMap, formatBasicIssueId } from '$lib/ui/issue-id';
 	import { t } from '$lib/ui/strings';
 	import type { LoadedIssue } from '$lib/types';
 
 	const { issues, filter, config, editor, mode } = getStores();
+	const basicIds = $derived(buildBasicIdMap(issues.byId.values()));
 
 	const isReadOnly = $derived(mode.isReadOnly);
 
@@ -300,23 +301,24 @@
 	 */
 	function handlePickupToggle(li: LoadedIssue): boolean {
 		const id = li.issue.id;
+		const displayId = formatBasicIssueId(id, basicIds);
 		if (pickedUpId === null) {
 			pickedUpId = id;
-			announcement = t('kanban.pickedUp', { id });
+			announcement = t('kanban.pickedUp', { id: displayId });
 			return true;
 		}
 		if (pickedUpId === id) {
 			// Drop in place — no status change, just clear the pickup.
 			pickedUpId = null;
 			announcement = t('kanban.dropped', {
-				id,
+				id: displayId,
 				col: findIssueStatus(columns, li.issue.fields.status)?.name ?? li.issue.fields.status
 			});
 			return true;
 		}
 		// Pick up a different card; replace the lifted one.
 		pickedUpId = id;
-		announcement = t('kanban.pickedUp', { id });
+		announcement = t('kanban.pickedUp', { id: displayId });
 		return true;
 	}
 
@@ -340,7 +342,7 @@
 		if (e.key === 'Escape' && pickedUpId !== null) {
 			e.preventDefault();
 			e.stopPropagation();
-			announcement = t('kanban.cancelled', { id: li.issue.id });
+			announcement = t('kanban.cancelled', { id: formatBasicIssueId(li.issue.id, basicIds) });
 			pickedUpId = null;
 			focusCard(li.issue.id);
 			return;
@@ -410,7 +412,10 @@
 			}
 			if (lifted) {
 				// Implicit drop: the arrow key finishes the lift.
-				announcement = t('kanban.dropped', { id: li.issue.id, col: targetCol.name });
+				announcement = t('kanban.dropped', {
+					id: formatBasicIssueId(li.issue.id, basicIds),
+					col: targetCol.name
+				});
 				pickedUpId = null;
 			}
 		}
@@ -567,6 +572,7 @@
 					{@const isLifted = pickedUpId === li.issue.id}
 					{@const assignee = li.issue.fields.assignee?.trim() ?? ''}
 					{@const owner = ownerNames.get(assignee)?.trim() || assignee}
+					{@const displayId = formatBasicIssueId(li.issue.id, basicIds)}
 					<li class="card" class:lifted={isLifted} class:dragging={draggedId === li.issue.id}>
 						<button
 							type="button"
@@ -578,7 +584,7 @@
 							aria-pressed={isLifted}
 							aria-describedby={isLifted ? 'kanban-activate-hint' : undefined}
 							aria-label={t('kanban.cardAria', {
-								id: li.issue.id,
+								id: displayId,
 								title: li.issue.fields.title,
 								col: col.name,
 								owner: owner || t('formFields.assigneePlaceholder')
@@ -592,7 +598,7 @@
 							ondragend={onDragEnd}
 						>
 							<span class="card-meta">
-								<span class="identifier" title={li.issue.id}>#{compactIssueId(li.issue.id)}</span>
+								<span class="identifier">#{displayId}</span>
 								<AssigneeAvatar name={owner} identity={assignee} />
 							</span>
 							<span class="card-title">{li.issue.fields.title}</span>
@@ -613,7 +619,7 @@
 								</svg>
 								<select
 									data-move-card-id={li.issue.id}
-									aria-label={t('filter.statusLabel') + ' · #' + li.issue.id}
+									aria-label={t('filter.statusLabel') + ' · #' + displayId}
 									value={col.id}
 									onchange={(e) => {
 										const next = e.currentTarget.value;

@@ -18,6 +18,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { MemoryFsAdapter } from '$lib/adapters/memory-fs';
 import { writeWizardSetup } from '$lib/services/wizard';
 import { FRAMEWORK_PRESETS } from '$lib/services/framework-presets';
+import { FRAMEWORK_PRESETS_ES } from '$lib/services/framework-presets.es';
 
 const mockTemplates = FRAMEWORK_PRESETS[0].templates;
 const mockConfig = FRAMEWORK_PRESETS[0].config;
@@ -123,5 +124,24 @@ describe('writeWizardSetup — overwrite flags', () => {
 		const t = JSON.parse(tText);
 		expect(t.custom).toBeUndefined();
 		expect(t.id).toBe(original.id);
+	});
+});
+
+describe('To-Do only preset', () => {
+	it('exists in both EN and ES preset catalogs and writes a valid minimal setup', async () => {
+		const en = FRAMEWORK_PRESETS.find((p) => p.id === 'todo');
+		const es = FRAMEWORK_PRESETS_ES.find((p) => p.id === 'todo');
+		expect(en).toBeDefined();
+		expect(es).toBeDefined();
+		expect(en!.templates).toHaveLength(1);
+		expect(es!.templates).toHaveLength(1);
+		expect(en!.config.statuses.map((s) => s.id)).toEqual(['todo', 'done']);
+
+		const fs = new MemoryFsAdapter();
+		const written = await writeWizardSetup(fs, en!.templates, {
+			overwriteConfig: true,
+			config: en!.config
+		});
+		expect(written.map((t) => t.id)).toEqual(['todo']);
 	});
 });

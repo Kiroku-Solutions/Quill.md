@@ -571,6 +571,90 @@ export const FRAMEWORK_PRESETS_ES: FrameworkPreset[] = [
 		]
 	},
 	{
+		id: 'todo',
+		name: 'Solo To-Do',
+		description:
+			'Configuración ligera solo de tareas con dos estados (Por hacer y Hecho) y una única plantilla To-Do. Ideal para proyectos personales o listas simples sin sprints ni épicas.',
+		config: {
+			product_goal: 'Gestionar y completar tareas de forma simple sin sobrecarga de procesos.',
+			definition_of_done: [],
+			statuses: [
+				{
+					id: 'todo',
+					name: 'Por hacer',
+					color: '#6b7280',
+					category: 'todo'
+				},
+				{
+					id: 'done',
+					name: 'Hecho',
+					color: '#10b981',
+					category: 'done'
+				}
+			],
+			default_status: 'todo',
+			labels: [
+				{
+					id: 'urgent',
+					name: 'Urgente',
+					color: '#ef4444'
+				},
+				{
+					id: 'next',
+					name: 'Siguiente',
+					color: '#3b82f6'
+				}
+			],
+			users: [],
+			kanban: {
+				columns: ['todo', 'done']
+			},
+			gantt: {
+				group_by: 'status',
+				default_view: 'weeks'
+			},
+			remote: {
+				provider: 'github',
+				edit_branch: 'quill-md'
+			}
+		},
+		templates: [
+			{
+				id: 'todo',
+				name: 'To-Do',
+				icon: 'check-square',
+				color: '#10b981',
+				default_status: 'todo',
+				fields: [
+					{
+						id: 1,
+						key: 'assignee',
+						name: 'Responsable',
+						type: 'user',
+						obligatory: false
+					},
+					{
+						id: 2,
+						key: 'labels',
+						name: 'Etiquetas',
+						type: 'multi-select',
+						obligatory: false,
+						options_source: 'config.labels'
+					}
+				],
+				sections: [
+					{
+						id: 1,
+						key: 'checklist',
+						name: 'Checklist',
+						obligatory: false,
+						default: '- [ ] '
+					}
+				]
+			}
+		]
+	},
+	{
 		id: 'extreme-programming',
 		name: 'Extreme Programming',
 		description:
