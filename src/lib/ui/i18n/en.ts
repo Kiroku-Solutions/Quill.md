@@ -88,7 +88,8 @@ export const en = {
 			sprint: 'Sprint Planner',
 			wiki: 'Wiki',
 			adr: 'ADRs',
-			todo: 'To-Do List'
+			todo: 'To-Do List',
+			deploy: 'Deploy / CI'
 		},
 		expandNav: 'Expand navigation',
 		collapseNav: 'Collapse navigation',
@@ -597,6 +598,55 @@ export const en = {
 		newList: 'New List',
 		emptyLists: 'No To-Do lists found.',
 		selectPage: 'Select a list from the sidebar to start'
+	},
+	deployProtection: {
+		branchCreatedBadge: 'Branch initialized',
+		branchCreatedTitle: (params: Params) =>
+			`Branch "${params.branch}" was created — avoid unnecessary deploy builds`,
+		branchCreatedBody:
+			'If this repository is deployed on Vercel or Cloudflare, commits on the Quill.md branch can trigger preview or worker builds. Follow the steps below or generate the configuration files automatically.',
+		pageTitle: 'Deploy & Worker Protection',
+		pageSubtitle:
+			'Prevent Vercel or Cloudflare from running builds/workers when Quill.md commits to its documentation branch. You can switch providers here anytime.',
+		settingsHeading: 'Deploy Protection (CI/CD)',
+		settingsDescription:
+			'Configure Vercel or Cloudflare so pushes to your Quill.md branch do not trigger unnecessary builds.',
+		settingsOpenButton: 'Open Deploy / CI settings',
+		targetBranchLabel: 'Target branch',
+		providerVercel: 'Vercel',
+		providerCloudflare: 'Cloudflare',
+		manualStepsHeading: 'Manual configuration',
+		autoGenerateHeading: 'Generate automatically',
+		copy: 'Copy',
+		copied: 'Copied',
+		readOnlyHint:
+			'Sign in with a Personal Access Token (or open locally) to generate files automatically.',
+		vercelStep1:
+			'Option A (Automatic / Recommended): Add git.deploymentEnabled in vercel.json to disable deployments on this branch, plus .vercelignore to exclude .quill.md/.',
+		vercelStep2:
+			'Option B (Vercel Dashboard): Go to Project Settings → Git → Ignored Build Step and paste the command below:',
+		vercelGenerateButton: 'Generate vercel.json & .vercelignore',
+		vercelGenerating: 'Generating Vercel config…',
+		vercelAutoHint:
+			'Safely merges into an existing vercel.json (preserving your settings) and excludes .quill.md/ in .vercelignore.',
+		cloudflareStep1:
+			'Option A (Recommended — Dashboard): Open Workers & Pages → your project → Settings → Build → Branch control and exclude this branch from preview builds.',
+		cloudflareStep2:
+			'Option B (Build watch paths): In Settings → Build → Build watch paths, add .quill.md/* to Excluded paths.',
+		cloudflareStep3:
+			'Option C (Skip script): Generate the helper script below and prefix your Cloudflare Build command with:',
+		cloudflareGenerateButton: 'Generate .cfignore & skip script',
+		cloudflareGenerating: 'Generating Cloudflare files…',
+		cloudflareAutoHint:
+			'Creates .cfignore (excluding .quill.md/) and scripts/skip-quill-build.sh to exit 0 cleanly when CF_PAGES_BRANCH or WORKERS_CI_BRANCH matches your Quill.md branch.',
+		successCommitted: (params: Params) =>
+			`Generated and committed to "${params.branch}": ${params.files}`,
+		successLocal: (params: Params) => `Generated locally: ${params.files}`,
+		errorGeneric: (params: Params) => `Could not generate files: ${params.msg}`,
+		revisitHint:
+			'You can return to this guide anytime from Deploy / CI in the sidebar or Settings.',
+		dismissButton: 'Got it, do this later',
+		openFullSection: 'Open full Deploy / CI section'
 	}
 };
 

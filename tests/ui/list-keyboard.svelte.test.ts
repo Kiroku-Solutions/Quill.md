@@ -81,6 +81,8 @@ function buildStub(issues: readonly Issue[]): StoreGraph {
 		todo: {} as unknown as StoreGraph['todo'],
 		mode: {
 			isReadOnly: false,
+			branchCreated: false,
+			dismissBranchCreated: () => {},
 			lastActiveFolder: null,
 			mode: 'local',
 			activeHandle: null,

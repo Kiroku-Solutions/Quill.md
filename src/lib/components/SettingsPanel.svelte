@@ -16,6 +16,7 @@
 	import Globe from '@lucide/svelte/icons/globe';
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import X from '@lucide/svelte/icons/x';
 	import { TRASH_DIRECTORY } from '$lib/adapters';
 	import type { Theme } from '$lib/state/theme.svelte';
@@ -381,6 +382,30 @@
 						</button>
 					{/each}
 				</div>
+			</section>
+
+			<section class="mt-6 flex flex-col gap-2" data-testid="settings-deploy">
+				<h3 class="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
+					{t('deployProtection.settingsHeading')}
+				</h3>
+				<Card class="flex flex-col gap-3 p-4">
+					<p class="text-xs leading-relaxed text-muted-foreground">
+						{t('deployProtection.settingsDescription')}
+					</p>
+					<Button
+						variant="secondary"
+						size="sm"
+						disabled={stores.mode.mode === 'home'}
+						onclick={() => {
+							stores.view.setView('deploy');
+							stores.ui.closeSettings();
+						}}
+						data-testid="settings-open-deploy"
+					>
+						<ShieldCheck class="h-4 w-4" aria-hidden="true" />
+						<span>{t('deployProtection.settingsOpenButton')}</span>
+					</Button>
+				</Card>
 			</section>
 
 			<section class="mt-6 flex flex-col gap-3" data-testid="settings-commands">

@@ -187,6 +187,8 @@ function buildStub(opts: StubOpts = {}): StoreGraph {
 		todo: {} as unknown as StoreGraph['todo'],
 		mode: {
 			isReadOnly: false,
+			branchCreated: false,
+			dismissBranchCreated: () => {},
 			lastActiveFolder: null,
 			mode: 'local',
 			activeHandle: null,

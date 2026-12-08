@@ -88,6 +88,12 @@ export interface FetchResult {
 	 * parsed shape instead of re-parsing the URL on every flush.
 	 */
 	readonly parsed: ParsedRepo;
+	/**
+	 * `true` when the edit branch did not exist on the remote and was newly
+	 * initialized during this fetch. Used by the UI to surface deploy-guard
+	 * onboarding for Vercel / Cloudflare.
+	 */
+	readonly branchCreated?: boolean;
 }
 
 export interface ReadonlyRemoteAdapter extends ReadOnlyDirectoryAdapter {
@@ -182,7 +188,7 @@ export async function fetchSubtree(options: FetchOptions): Promise<FetchResult> 
 			};
 
 	const editBranch = (options.editBranch ?? DEFAULT_EDIT_BRANCH) as Branch;
-	const tip = await ensureEditBranch(
+	const { tip, created: branchCreated } = await ensureEditBranch(
 		provider,
 		parsed,
 		editBranch,
@@ -220,7 +226,8 @@ export async function fetchSubtree(options: FetchOptions): Promise<FetchResult> 
 		author,
 		adapter,
 		cacheKey,
-		parsed
+		parsed,
+		branchCreated
 	};
 }
 
@@ -231,9 +238,9 @@ async function ensureEditBranch(
 	pat: string,
 	author: { name: string; email: string },
 	readOnly = false
-): Promise<BranchTip> {
+): Promise<{ tip: BranchTip; created: boolean }> {
 	const existing = await provider.getBranch(parsed, branch, pat);
-	if (existing) return existing;
+	if (existing) return { tip: existing, created: false };
 	if (readOnly) {
 		throw new RemoteBranchMissingError(branch);
 	}
@@ -252,7 +259,8 @@ async function ensureEditBranch(
 	// source. GitHub's createOrphanBranch ignores this and creates a true
 	// orphan via the empty-tree SHA.
 	const defaultTip = await provider.resolveBranch(parsed, pat);
-	return provider.createOrphanBranch(parsed, branch, defaultTip.sha, pat, author);
+	const tip = await provider.createOrphanBranch(parsed, branch, defaultTip.sha, pat, author);
+	return { tip, created: true };
 }
 
 function buildReadOnlyAdapter(files: readonly RemoteFile[], tip: BranchTip): ReadonlyRemoteAdapter {

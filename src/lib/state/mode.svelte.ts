@@ -158,8 +158,15 @@ export interface ModeStore {
 	 * for tests; not consumed by the UI today.
 	 */
 	readonly parentSha: string | null;
+	/**
+	 * `true` right after `openRemote` newly creates the edit branch on the
+	 * remote provider. Cleared by `dismissBranchCreated`, `signOut`, or
+	 * switching to local mode.
+	 */
+	readonly branchCreated: boolean;
 
 	readonly bootstrap: () => Promise<void>;
+	readonly dismissBranchCreated: () => void;
 	readonly openLocalFolder: (handle: FileSystemDirectoryHandle) => Promise<void>;
 	readonly switchFolder: () => Promise<FileSystemDirectoryHandle | null>;
 	readonly openRemote: (creds: RemoteCredentials, pat: string) => Promise<void>;
@@ -292,6 +299,8 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 	let parentSha = $state<string | null>(null);
 	// Whether the current remote session is read-only.
 	let isReadOnly = $state<boolean>(false);
+	// Whether `openRemote` just created the edit branch on the remote.
+	let branchCreated = $state<boolean>(false);
 	// Last active local folder name, used to prompt user for permission on reload.
 	let lastActiveFolder = $state<string | null>(null);
 	// Singleton commit queue — started in `openRemote`, re-armed in
@@ -529,6 +538,7 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		// Remote Mode is write-capable (FR-5); clear any local session markers.
 		activeHandle = null;
 		localAdapter = null;
+		branchCreated = fetchResult.branchCreated === true;
 		mode = 'remote';
 		await onRefreshSuccess();
 	}
@@ -614,6 +624,7 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		providerId = null;
 		parentSha = null;
 		isReadOnly = false;
+		branchCreated = false;
 		lastActiveFolder = null;
 		clearPat();
 		await handles.clearActive();
@@ -657,6 +668,10 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 			return;
 		}
 		await clearCache(key);
+	}
+
+	function dismissBranchCreated(): void {
+		branchCreated = false;
 	}
 
 	return {
@@ -705,7 +720,11 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		get parentSha() {
 			return parentSha;
 		},
+		get branchCreated() {
+			return branchCreated;
+		},
 		bootstrap,
+		dismissBranchCreated,
 		openLocalFolder,
 		switchFolder,
 		openRemote,

@@ -34,6 +34,7 @@
 	import WikiView from '$lib/components/WikiView.svelte';
 	import AdrView from '$lib/components/AdrView.svelte';
 	import TodoView from '$lib/components/TodoView.svelte';
+	import DeployProtectionCard from '$lib/components/DeployProtectionCard.svelte';
 	import EditorPanel from '$lib/components/EditorPanel.svelte';
 	import FilterUrlSync from '$lib/components/FilterUrlSync.svelte';
 	import EditToolbar from '$lib/components/EditToolbar.svelte';
@@ -72,6 +73,8 @@
 			<AdrView />
 		{:else if stores.view.view === 'todo'}
 			<TodoView />
+		{:else if stores.view.view === 'deploy'}
+			<DeployProtectionCard variant="page" />
 		{/if}
 	</div>
 

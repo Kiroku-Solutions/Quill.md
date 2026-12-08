@@ -28,6 +28,7 @@
 	import WikiView from '$lib/components/WikiView.svelte';
 	import AdrView from '$lib/components/AdrView.svelte';
 	import TodoView from '$lib/components/TodoView.svelte';
+	import DeployProtectionCard from '$lib/components/DeployProtectionCard.svelte';
 	import FilterUrlSync from '$lib/components/FilterUrlSync.svelte';
 	import EditToolbar from '$lib/components/EditToolbar.svelte';
 
@@ -45,6 +46,9 @@
 	<EditToolbar />
 
 	<div class="flex-1 overflow-y-auto {stores.view.view === 'graph' ? '' : 'pb-12'}">
+		{#if stores.mode.branchCreated && stores.view.view !== 'deploy'}
+			<DeployProtectionCard variant="banner" ondismiss={() => stores.mode.dismissBranchCreated()} />
+		{/if}
 		{#if stores.view.view === 'list'}
 			<ListView />
 		{:else if stores.view.view === 'kanban'}
@@ -63,6 +67,8 @@
 			<AdrView />
 		{:else if stores.view.view === 'todo'}
 			<TodoView />
+		{:else if stores.view.view === 'deploy'}
+			<DeployProtectionCard variant="page" />
 		{/if}
 	</div>
 

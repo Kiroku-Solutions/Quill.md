@@ -89,7 +89,8 @@ export const es: Translations = {
 			sprint: 'Planificador Sprint',
 			wiki: 'Wiki',
 			adr: 'ADRs',
-			todo: 'Lista To-Do'
+			todo: 'Lista To-Do',
+			deploy: 'Deploy / CI'
 		},
 		expandNav: 'Expandir navegación',
 		collapseNav: 'Contraer navegación',
@@ -607,5 +608,54 @@ export const es: Translations = {
 		newList: 'Nueva Lista',
 		emptyLists: 'No se encontraron listas To-Do.',
 		selectPage: 'Selecciona una lista de la barra lateral para comenzar'
+	},
+	deployProtection: {
+		branchCreatedBadge: 'Rama inicializada',
+		branchCreatedTitle: (params: Params) =>
+			`Se creó la rama "${params.branch}" — evita ejecuciones innecesarias de deploy`,
+		branchCreatedBody:
+			'Si creaste este proyecto en Vercel o Cloudflare, los commits en la rama de Quill.md pueden disparar builds o workers innecesarios. Sigue los pasos o genera automáticamente la configuración.',
+		pageTitle: 'Protección de Deploy y Workers',
+		pageSubtitle:
+			'Evita que Vercel o Cloudflare ejecuten builds o workers cuando Quill.md guarda cambios en su rama. Puedes volver aquí en cualquier momento si cambias de plataforma de deploy.',
+		settingsHeading: 'Protección de Deploy (CI/CD)',
+		settingsDescription:
+			'Configura Vercel o Cloudflare para que los commits en la rama de Quill.md no disparen workers ni deploys innecesarios.',
+		settingsOpenButton: 'Ir a Deploy / CI',
+		targetBranchLabel: 'Rama objetivo',
+		providerVercel: 'Vercel',
+		providerCloudflare: 'Cloudflare',
+		manualStepsHeading: 'Configuración manual',
+		autoGenerateHeading: 'Generación automática',
+		copy: 'Copiar',
+		copied: 'Copiado',
+		readOnlyHint:
+			'Inicia sesión con un Personal Access Token (o abre el proyecto en modo local) para generar los archivos automáticamente.',
+		vercelStep1:
+			'Opción A (Automática / Recomendada): Agrega git.deploymentEnabled en vercel.json para desactivar los deploys en esta rama y .vercelignore para excluir .quill.md/.',
+		vercelStep2:
+			'Opción B (Dashboard de Vercel): Ve a Project Settings → Git → Ignored Build Step y pega el siguiente comando:',
+		vercelGenerateButton: 'Generar vercel.json y .vercelignore',
+		vercelGenerating: 'Generando configuración de Vercel…',
+		vercelAutoHint:
+			'Si ya tienes un vercel.json, conserva tu configuración actual y agrega la exclusión para esta rama, además de ignorar .quill.md/ en .vercelignore.',
+		cloudflareStep1:
+			'Opción A (Recomendada — Dashboard): Ve a Workers & Pages → tu proyecto → Settings → Build → Branch control y excluye esta rama de los preview builds.',
+		cloudflareStep2:
+			'Opción B (Build watch paths): En Settings → Build → Build watch paths, añade .quill.md/* a las rutas excluidas.',
+		cloudflareStep3:
+			'Opción C (Script de omisión): Genera el script auxiliar abajo y antepón este comando en tu Build command de Cloudflare:',
+		cloudflareGenerateButton: 'Generar .cfignore y script de omisión',
+		cloudflareGenerating: 'Generando archivos de Cloudflare…',
+		cloudflareAutoHint:
+			'Crea .cfignore (excluyendo .quill.md/) y scripts/skip-quill-build.sh para salir con código 0 cuando CF_PAGES_BRANCH o WORKERS_CI_BRANCH coincida con la rama de Quill.md.',
+		successCommitted: (params: Params) =>
+			`Generado y guardado en la rama "${params.branch}": ${params.files}`,
+		successLocal: (params: Params) => `Generado localmente: ${params.files}`,
+		errorGeneric: (params: Params) => `No se pudieron generar los archivos: ${params.msg}`,
+		revisitHint:
+			'Puedes volver a esta sección en cualquier momento desde Deploy / CI en la barra lateral o desde Ajustes.',
+		dismissButton: 'Entendido, hacerlo después',
+		openFullSection: 'Abrir sección completa de Deploy / CI'
 	}
 };

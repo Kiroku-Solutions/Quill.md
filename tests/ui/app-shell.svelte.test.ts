@@ -101,6 +101,8 @@ function buildStub(opts: {
 		todo: {} as unknown as StoreGraph['todo'],
 		mode: {
 			isReadOnly: false,
+			branchCreated: false,
+			dismissBranchCreated: () => {},
 			lastActiveFolder: null,
 			mode: 'home',
 			activeHandle:

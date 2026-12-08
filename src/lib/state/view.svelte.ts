@@ -23,7 +23,7 @@
 import { assertBrowser } from './_context.ts';
 
 export type View =
-	'list' | 'kanban' | 'gantt' | 'backlog' | 'sprint' | 'graph' | 'wiki' | 'adr' | 'todo';
+	'list' | 'kanban' | 'gantt' | 'backlog' | 'sprint' | 'graph' | 'wiki' | 'adr' | 'todo' | 'deploy';
 
 /** Allowed view values in declaration order. */
 const ALL_VIEWS: readonly View[] = [
@@ -35,7 +35,8 @@ const ALL_VIEWS: readonly View[] = [
 	'graph',
 	'wiki',
 	'adr',
-	'todo'
+	'todo',
+	'deploy'
 ];
 
 const STORAGE_KEY = 'quill.md.view';
