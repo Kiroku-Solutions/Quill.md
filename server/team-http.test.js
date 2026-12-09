@@ -111,3 +111,75 @@ test('HTTP enforces project, role, origin and revocation on every operation', as
 	access.setScope(project, '.quill.md/envs/qa/issues', 'quill-md');
 	assert.deepEqual((await (await post(project + '/snapshot', {}, editor)).json()).files, []);
 });
+
+test('POST /api/team/connect provisions new projects, enforces setupSecret, and blocks hijacking', async (t) => {
+	const db = new Database(':memory:');
+	t.after(() => db.close());
+	const access = teamAccess(db);
+	const tokens = new Map();
+	const origin = 'https://quill.test';
+	const handler = teamHandler({
+		origin,
+		access,
+		setupSecret: 'top-secret-key',
+		vault: {
+			get: (repo) => tokens.get(repo) ?? null,
+			set: (repo, tok) => tokens.set(repo, tok)
+		},
+		sync: async (_repo, token) => {
+			if (token !== 'valid-pat') throw new Error('auth failed');
+			return { ok: true };
+		}
+	});
+	const http = createServer(handler);
+	await new Promise((r) => http.listen(0, '127.0.0.1', r));
+	t.after(() => http.close());
+	const url = 'http://127.0.0.1:' + http.address().port + '/api/team/';
+	const probe = await fetch(url + 'projects', { headers: { origin } });
+	assert.equal(probe.headers.get('x-quill-setup-key'), 'required');
+
+	const payload = {
+		repository: 'https://github.com/org/new-repo',
+		email: 'owner@example.org',
+		branch: 'quill-md',
+		token: 'valid-pat',
+		setupSecret: 'top-secret-key'
+	};
+	const badSecret = await fetch(url + 'connect', {
+		method: 'POST',
+		headers: { origin, 'content-type': 'application/json' },
+		body: JSON.stringify({ ...payload, setupSecret: 'wrong' })
+	});
+	assert.equal(badSecret.status, 403);
+
+	const badToken = await fetch(url + 'connect', {
+		method: 'POST',
+		headers: { origin, 'content-type': 'application/json' },
+		body: JSON.stringify({ ...payload, token: 'bad-pat' })
+	});
+	assert.equal(badToken.status, 500);
+	assert.equal(access.exists(payload.repository), false);
+
+	const ok = await fetch(url + 'connect', {
+		method: 'POST',
+		headers: { origin, 'content-type': 'application/json' },
+		body: JSON.stringify(payload)
+	});
+	assert.equal(ok.status, 200);
+	const cookie = ok.headers.get('set-cookie').split(';')[0];
+	assert.equal(tokens.get(payload.repository), 'valid-pat');
+
+	// Duplicate registration attempt must fail with 409 (no hijack)
+	const dup = await fetch(url + 'connect', {
+		method: 'POST',
+		headers: { origin, 'content-type': 'application/json' },
+		body: JSON.stringify({ ...payload, email: 'attacker@example.org' })
+	});
+	assert.equal(dup.status, 409);
+
+	// Admin session cookie works immediately on /api/team/projects
+	const list = await (await fetch(url + 'projects', { headers: { origin, cookie } })).json();
+	assert.equal(list.length, 1);
+	assert.equal(list[0].role, 'admin');
+	assert.equal(list[0].repository, payload.repository);
+});

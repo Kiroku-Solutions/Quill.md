@@ -53,6 +53,25 @@ export async function teamRequest<T>(path: string, data?: unknown): Promise<T> {
 		);
 	return response.json();
 }
+export async function teamProjects(): Promise<{
+	projects: TeamMember[];
+	setupKeyRequired: boolean;
+}> {
+	const base = teamProxyOrigin();
+	const response = await fetch(base + '/api/team/projects', {
+		method: 'GET',
+		credentials: base ? 'include' : 'same-origin',
+		cache: 'no-store',
+		redirect: 'error'
+	});
+	if (!response.ok) throw new Error(t('team.failed'));
+	const data = await response.json();
+	if (!Array.isArray(data)) throw new Error(t('team.failed'));
+	return {
+		projects: data,
+		setupKeyRequired: response.headers.get('x-quill-setup-key') === 'required'
+	};
+}
 export const teamSnapshot = (id: string) =>
 	teamRequest<TeamSnapshot>(encodeURIComponent(id) + '/snapshot', {});
 export function teamQueueProvider(

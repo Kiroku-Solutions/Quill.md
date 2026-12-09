@@ -10,6 +10,7 @@ services:
       - HEALTH_PORT=${HEALTH_PORT:-8080}
       - QUILL_TEAM_ORIGIN
       - QUILL_PROJECT_KEY
+      - QUILL_PROXY_SETUP_SECRET
       - QUILL_PROJECT_DB=${QUILL_PROJECT_DB:-/app/data/project-tokens.sqlite}
       - QUILL_GITHUB_CLIENT_ID
       - QUILL_GITHUB_PRIVATE_KEY_FILE

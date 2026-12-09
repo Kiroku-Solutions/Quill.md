@@ -19,7 +19,16 @@ export const en = {
 		denied: 'Access denied. Request a new invitation from the project administrator.',
 		conflict: 'The project changed. Refresh and try again.',
 		failed: 'The project service is unavailable. Try again.',
-		setup: 'An administrator needs to initialize this project first.'
+		setup: 'An administrator needs to initialize this project first.',
+		connectTitle: 'Connect a repository for your team',
+		connectRepo: 'Repository URL (GitHub or GitLab)',
+		connectBranch: 'Quill branch',
+		connectEmail: 'Admin email',
+		connectToken: 'Repository access token (PAT)',
+		connectSetupKey: 'Proxy setup key',
+		connectSubmit: 'Connect & open project',
+		connectConflict:
+			'This repository is already connected. Ask its administrator for an invitation.'
 	},
 	common: {
 		increaseZoom: 'Zoom in',

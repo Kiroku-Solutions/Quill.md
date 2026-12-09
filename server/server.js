@@ -26,6 +26,7 @@ if (process.env.QUILL_TEAM_ORIGIN) {
 	const db = new Database(process.env.QUILL_PROJECT_DB);
 	team = {
 		origin: origin.origin,
+		setupSecret: (process.env.QUILL_PROXY_SETUP_SECRET ?? '').trim(),
 		access: teamAccess(db),
 		vault: createProjectTokenStore(db, Buffer.from(process.env.QUILL_PROJECT_KEY, 'hex'))
 	};

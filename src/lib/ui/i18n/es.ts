@@ -20,7 +20,15 @@ export const es: Translations = {
 		denied: 'Acceso denegado. Solicita una invitación al administrador del proyecto.',
 		conflict: 'El proyecto cambió. Actualiza y vuelve a intentarlo.',
 		failed: 'El servicio del proyecto no está disponible. Vuelve a intentarlo.',
-		setup: 'Un administrador debe inicializar este proyecto primero.'
+		setup: 'Un administrador debe inicializar este proyecto primero.',
+		connectTitle: 'Conectar un repositorio para tu equipo',
+		connectRepo: 'URL del repositorio (GitHub o GitLab)',
+		connectBranch: 'Rama de Quill',
+		connectEmail: 'Correo de administrador',
+		connectToken: 'Token de acceso al repositorio (PAT)',
+		connectSetupKey: 'Clave de configuración del proxy',
+		connectSubmit: 'Conectar y abrir proyecto',
+		connectConflict: 'Este repositorio ya está conectado. Pide una invitación a su administrador.'
 	},
 	common: {
 		increaseZoom: 'Acercar',

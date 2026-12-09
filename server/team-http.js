@@ -1,8 +1,17 @@
-import { sharedPath } from './team-paths.js';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { sharedPath, validBranch, validRoot } from './team-paths.js';
 import { projectCredential } from './project-auth.js';
 import { TeamError, roles } from './team-access.js';
 import { withProjectGit, allowedPath } from './team-git.js';
 const prefix = '__Host-quill-';
+const secretHash = (v) => createHash('sha256').update(String(v)).digest();
+function secretMatches(provided, expected) {
+	return (
+		typeof provided === 'string' &&
+		provided.length > 0 &&
+		timingSafeEqual(secretHash(provided), secretHash(expected))
+	);
+}
 export function sessions(header = '') {
 	return Object.fromEntries(
 		header
@@ -28,7 +37,14 @@ async function body(req) {
 		throw new TeamError(400);
 	}
 }
-export function teamHandler({ origin, access, vault, sync = withProjectGit, onChange = () => {} }) {
+export function teamHandler({
+	origin,
+	access,
+	vault,
+	setupSecret = '',
+	sync = withProjectGit,
+	onChange = () => {}
+}) {
 	return async (req, res) => {
 		let actor, project, action, commit, target;
 		const reqOrigin = req.headers.origin;
@@ -37,6 +53,7 @@ export function teamHandler({ origin, access, vault, sync = withProjectGit, onCh
 				? {
 						'Access-Control-Allow-Origin': origin,
 						'Access-Control-Allow-Credentials': 'true',
+						...(setupSecret ? { 'Access-Control-Expose-Headers': 'X-Quill-Setup-Key' } : {}),
 						'Cross-Origin-Resource-Policy': 'same-site',
 						Vary: 'Origin'
 					}
@@ -64,6 +81,7 @@ export function teamHandler({ origin, access, vault, sync = withProjectGit, onCh
 			let result = {};
 			if (req.method === 'GET' && req.url === '/api/team/projects') {
 				if (reqOrigin && reqOrigin !== origin) throw new TeamError(403);
+				if (setupSecret) res.setHeader('X-Quill-Setup-Key', 'required');
 				result = Object.entries(keys)
 					.map(([id, key]) => access.member(id, key))
 					.filter(Boolean);
@@ -73,7 +91,45 @@ export function teamHandler({ origin, access, vault, sync = withProjectGit, onCh
 				if (req.headers['content-type']?.split(';')[0] !== 'application/json')
 					throw new TeamError(415);
 				const data = await body(req);
-				if (req.url === '/api/team/redeem') {
+				if (req.url === '/api/team/connect') {
+					if (setupSecret && !secretMatches(data.setupSecret, setupSecret))
+						throw new TeamError(403);
+					const repository = typeof data.repository === 'string' ? data.repository.trim() : '';
+					const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
+					const branch =
+						typeof data.branch === 'string' && data.branch.trim() ? data.branch.trim() : 'quill-md';
+					const root =
+						typeof data.issueRoot === 'string' && data.issueRoot.trim()
+							? data.issueRoot.trim()
+							: null;
+					const token = typeof data.token === 'string' ? data.token.trim() : '';
+					if (
+						!/^https:\/\/(?:github\.com|gitlab\.com)\/[\w-][\w.-]*\/[\w-][\w.-]*$/.test(
+							repository
+						) ||
+						repository.endsWith('.git') ||
+						!email ||
+						email.length > 254 ||
+						!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+						!validBranch(branch) ||
+						(root !== null && !validRoot(root)) ||
+						!token ||
+						token.startsWith('github-app:') ||
+						token.length > 4096 ||
+						/\s/.test(token)
+					)
+						throw new TeamError(400);
+					if (access.exists(repository)) throw new TeamError(409);
+					// Verify the caller's token actually has access to the repository before persisting.
+					await sync(repository, token, () => ({ ok: true }), branch);
+					const session = access.connect(repository, email, branch, root);
+					vault.set(repository, token);
+					actor = { email };
+					project = session.project;
+					action = 'connect';
+					cookie(session.project, session.secret, 7 * 86400);
+					result = { project: session.project };
+				} else if (req.url === '/api/team/redeem') {
 					const session = access.redeem(data.key);
 					if (!session) throw new TeamError(403);
 					actor = access.member(session.project, session.secret);

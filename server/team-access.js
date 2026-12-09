@@ -115,8 +115,36 @@ export function teamAccess(db, now = Date.now) {
 				.get(digest(key), project, now()) ?? null
 		);
 	}
+	function exists(repository) {
+		return Boolean(
+			typeof repository === 'string' &&
+			db.prepare('SELECT 1 FROM team_projects WHERE repository=?').get(repository)
+		);
+	}
+	const connect = db.transaction((repository, email, branch = 'quill-md', root = null) => {
+		if (
+			typeof repository !== 'string' ||
+			!/^https:\/\/(?:github\.com|gitlab\.com)\/[\w-][\w.-]*\/[\w-][\w.-]*$/.test(repository) ||
+			repository.endsWith('.git')
+		)
+			throw new TeamError(400);
+		validate(email, 'admin');
+		if ((root !== null && !validRoot(root)) || !validBranch(branch)) throw new TeamError(400);
+		if (exists(repository)) throw new TeamError(409);
+		const id = randomUUID();
+		db.prepare('INSERT INTO team_projects VALUES (?,?)').run(id, repository);
+		db.prepare('INSERT INTO team_scope (project,root,branch) VALUES (?,?,?)').run(
+			id,
+			root ?? '',
+			branch
+		);
+		db.prepare('INSERT INTO team_members VALUES (?,?,?)').run(id, email, 'admin');
+		return { project: id, secret: issue('session', id, email, 7 * day) };
+	});
 	return {
 		project,
+		exists,
+		connect,
 		setScope(project, root, branch = 'quill-md') {
 			if ((root !== null && !validRoot(root)) || !validBranch(branch)) throw new TeamError(400);
 			db.prepare('INSERT OR REPLACE INTO team_scope (project,root,branch) VALUES (?,?,?)').run(

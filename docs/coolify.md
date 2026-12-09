@@ -17,10 +17,13 @@ Set these runtime environment variables in Coolify before deploying:
 ```dotenv
 QUILL_TEAM_ORIGIN=https://quillmd.example.org
 QUILL_PROJECT_KEY=<64 hexadecimal characters>
+# Optional: require a setup key in the web UI to connect new repositories
+QUILL_PROXY_SETUP_SECRET=<optional random secret>
 ```
 
 - `QUILL_TEAM_ORIGIN` must match the **frontend** public HTTPS URL exactly, with no trailing slash.
 - Generate `QUILL_PROJECT_KEY` once with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`, mark it as a secret, and back it up separately from SQLite.
+- Set `QUILL_PROXY_SETUP_SECRET` if you want to restrict who can connect new repositories through the web UI; leave it unset to allow any repository with a valid token.
 
 Deploy. `proxy` (Caddy) routes `/api/team/*` to `server:8080`, `/team-ws*` to `server:1234`, and `/health` to `200 OK`. Do not expose `server` ports publicly.
 
@@ -29,9 +32,9 @@ Deploy. `proxy` (Caddy) routes `/api/team/*` to `server:8080`, `/team-ws*` to `s
 - Create one Public Hostname (`quill-proxy.example.org`) pointing to Coolify's proxy (`http://localhost:80` or Traefik).
 - Ensure **WebSockets** are enabled in Cloudflare Dashboard -> Network.
 
-## 3. Cloudflare Workers (Frontend)
+## 3. Cloudflare Workers / Pages (Frontend)
 
-Set this build environment variable in Cloudflare Workers and redeploy the frontend:
+Set this build environment variable in Cloudflare Pages / Workers and redeploy the frontend:
 
 ```dotenv
 VITE_TEAM_PROXY_URL=https://quill-proxy.example.org
@@ -39,26 +42,10 @@ VITE_TEAM_PROXY_URL=https://quill-proxy.example.org
 
 `pnpm build` embeds the proxy URL in team requests (`/api/team/*` and `/team-ws`) and automatically adds that exact origin to `connect-src` in `build/_headers` and `build/index.html`.
 
-## 4. Provision a Repository
+## 4. Connect Repositories (No CLI Needed)
 
-Open the Coolify terminal for the running `server` container (`/app`):
+Open `https://quillmd.example.org`, expand **Connect a repository for your team** under **Team projects**, and enter the repository URL, branch (`quill-md`), your admin email, and a scoped PAT (plus the setup key if `QUILL_PROXY_SETUP_SECRET` is configured).
 
-```sh
-printf 'Repository token: '
-stty -echo
-read -r TOKEN
-stty echo
-printf '\n'
-printf '%s' "$TOKEN" | node manage-project-token.js set https://github.com/owner/repository
-unset TOKEN
-node manage-project-token.js invite-admin https://github.com/owner/repository admin@example.org
-```
+Quill verifies the token against GitHub/GitLab, stores it encrypted in SQLite, signs you in as `admin`, and opens the project immediately. From the workspace toolbar (**Project access**), invite teammates (`reader`, `editor`, `admin`), revoke access, or rotate the token.
 
-Set a custom branch or issue directory if needed:
-
-```sh
-node manage-project-token.js scope https://github.com/owner/repository all quill-md
-node manage-project-token.js scope https://github.com/owner/repository .quill.md/envs/qa/issues team/planning
-```
-
-For GitHub App authentication, mount the `.pem` private key read-only into `server`, set `QUILL_GITHUB_CLIENT_ID` and `QUILL_GITHUB_PRIVATE_KEY_FILE`, redeploy, and store `github-app:INSTALLATION_ID:REPOSITORY_ID`.
+_(Optional CLI fallback inside the `server` container remains available via `node manage-project-token.js` for GitHub App credentials or custom `scope` directory restrictions.)_

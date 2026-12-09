@@ -39,6 +39,7 @@ services:
       - HEALTH_PORT=8080
       - QUILL_TEAM_ORIGIN=${QUILL_TEAM_ORIGIN:?Set the public HTTPS origin}
       - QUILL_PROJECT_KEY=${QUILL_PROJECT_KEY:?Set a stable 64-character hexadecimal key}
+      - QUILL_PROXY_SETUP_SECRET
       - QUILL_PROJECT_DB=/app/data/project-tokens.sqlite
       - QUILL_GITHUB_CLIENT_ID
       - QUILL_GITHUB_PRIVATE_KEY_FILE
