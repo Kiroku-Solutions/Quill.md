@@ -1,0 +1,33 @@
+{
+	"id": "todo",
+	"name": "To-Do",
+	"icon": "check-square",
+	"color": "#10b981",
+	"default_status": "todo",
+	"fields": [
+		{
+			"id": 1,
+			"key": "assignee",
+			"name": "Assignee",
+			"type": "user",
+			"obligatory": false
+		},
+		{
+			"id": 2,
+			"key": "labels",
+			"name": "Labels",
+			"type": "multi-select",
+			"obligatory": false,
+			"options_source": "config.labels"
+		}
+	],
+	"sections": [
+		{
+			"id": 1,
+			"key": "checklist",
+			"name": "Checklist",
+			"obligatory": false,
+			"default": "- [ ] "
+		}
+	]
+}

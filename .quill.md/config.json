@@ -1,0 +1,46 @@
+{
+	"product_goal": "Track and complete tasks cleanly without unnecessary process overhead.",
+	"definition_of_done": [],
+	"statuses": [
+		{
+			"id": "todo",
+			"name": "To Do",
+			"color": "#6b7280",
+			"category": "todo"
+		},
+		{
+			"id": "done",
+			"name": "Done",
+			"color": "#10b981",
+			"category": "done"
+		}
+	],
+	"default_status": "todo",
+	"labels": [
+		{
+			"id": "urgent",
+			"name": "Urgent",
+			"color": "#ef4444"
+		},
+		{
+			"id": "next",
+			"name": "Next",
+			"color": "#3b82f6"
+		}
+	],
+	"users": [],
+	"kanban": {
+		"columns": [
+			"todo",
+			"done"
+		]
+	},
+	"gantt": {
+		"group_by": "status",
+		"default_view": "weeks"
+	},
+	"remote": {
+		"provider": "github",
+		"edit_branch": "quill-md"
+	}
+}
