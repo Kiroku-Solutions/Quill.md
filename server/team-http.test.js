@@ -43,10 +43,24 @@ test('HTTP enforces project, role, origin and revocation on every operation', as
 	const login = async (role, email) => {
 		const res = await post('redeem', { key: access.invite(project, email, role) });
 		assert.equal(res.status, 200);
+		assert.equal(res.headers.get('access-control-allow-origin'), origin);
+		assert.equal(res.headers.get('access-control-allow-credentials'), 'true');
 		const cookie = res.headers.get('set-cookie');
 		assert.match(cookie, /HttpOnly/);
 		return cookie.split(';')[0];
 	};
+	const preflightOk = await fetch(url + 'redeem', {
+		method: 'OPTIONS',
+		headers: { origin }
+	});
+	assert.equal(preflightOk.status, 204);
+	assert.equal(preflightOk.headers.get('access-control-allow-origin'), origin);
+	assert.equal(preflightOk.headers.get('access-control-allow-credentials'), 'true');
+	const preflightBad = await fetch(url + 'redeem', {
+		method: 'OPTIONS',
+		headers: { origin: 'https://other.test' }
+	});
+	assert.equal(preflightBad.status, 403);
 	const reader = await login('reader', 'reader@example.org');
 	assert.equal((await post(project + '/snapshot', {}, reader, 'https://other.test')).status, 403);
 	assert.equal((await post(other + '/snapshot', {}, reader)).status, 403);

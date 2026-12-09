@@ -31,6 +31,16 @@ async function body(req) {
 export function teamHandler({ origin, access, vault, sync = withProjectGit, onChange = () => {} }) {
 	return async (req, res) => {
 		let actor, project, action, commit, target;
+		const reqOrigin = req.headers.origin;
+		const cors =
+			reqOrigin === origin
+				? {
+						'Access-Control-Allow-Origin': origin,
+						'Access-Control-Allow-Credentials': 'true',
+						'Cross-Origin-Resource-Policy': 'same-site',
+						Vary: 'Origin'
+					}
+				: { Vary: 'Origin' };
 		const cookie = (id, value, age) =>
 			res.setHeader(
 				'Set-Cookie',
@@ -39,15 +49,27 @@ export function teamHandler({ origin, access, vault, sync = withProjectGit, onCh
 		try {
 			const parts = req.url.split('/');
 			if (parts[1] !== 'api' || parts[2] !== 'team' || parts.length > 5) throw new TeamError(404);
+			if (req.method === 'OPTIONS') {
+				if (reqOrigin !== origin) throw new TeamError(403);
+				res.writeHead(204, {
+					...cors,
+					'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+					'Access-Control-Allow-Headers': 'Content-Type',
+					'Access-Control-Max-Age': '600'
+				});
+				res.end();
+				return;
+			}
 			const keys = sessions(req.headers.cookie);
 			let result = {};
 			if (req.method === 'GET' && req.url === '/api/team/projects') {
+				if (reqOrigin && reqOrigin !== origin) throw new TeamError(403);
 				result = Object.entries(keys)
 					.map(([id, key]) => access.member(id, key))
 					.filter(Boolean);
 			} else {
 				if (req.method !== 'POST') throw new TeamError(405);
-				if (req.headers.origin !== origin) throw new TeamError(403);
+				if (reqOrigin !== origin) throw new TeamError(403);
 				if (req.headers['content-type']?.split(';')[0] !== 'application/json')
 					throw new TeamError(415);
 				const data = await body(req);
@@ -154,6 +176,7 @@ export function teamHandler({ origin, access, vault, sync = withProjectGit, onCh
 			if (actor)
 				access.audit(project, actor.email, target ? action + ' ' + target : action, 200, commit);
 			res.writeHead(200, {
+				...cors,
 				'Content-Type': 'application/json',
 				'Cache-Control': 'no-store',
 				'X-Content-Type-Options': 'nosniff'
@@ -162,7 +185,7 @@ export function teamHandler({ origin, access, vault, sync = withProjectGit, onCh
 		} catch (err) {
 			const status = err instanceof TeamError ? err.status : 500;
 			if (actor) access.audit(project, actor.email, action, status);
-			res.writeHead(status, { 'Cache-Control': 'no-store' });
+			res.writeHead(status, { ...cors, 'Cache-Control': 'no-store' });
 			res.end();
 		}
 	};

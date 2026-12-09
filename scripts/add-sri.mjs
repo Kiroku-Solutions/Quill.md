@@ -159,6 +159,30 @@ function generateNonce() {
 	return randomBytes(16).toString('hex');
 }
 
+function parseTeamProxyOrigin() {
+	const raw = (process.env.VITE_TEAM_PROXY_URL ?? '').trim();
+	if (!raw) return null;
+	const parsed = new URL(raw);
+	if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+		throw new Error(`VITE_TEAM_PROXY_URL must use http(s): ${raw}`);
+	}
+	return parsed.origin;
+}
+
+function appendConnectSrc(content, extraOrigin) {
+	if (!extraOrigin) return content;
+	return content
+		.split('\n')
+		.map((line) =>
+			line.trimStart().startsWith('#')
+				? line
+				: line.replace(/(connect-src\s+[^;"\r\n]+)/g, (directive) =>
+						directive.includes(extraOrigin) ? directive : `${directive} ${extraOrigin}`
+					)
+		)
+		.join('\n');
+}
+
 /**
  * Replace the `__CSP_NONCE__` placeholder in the `script-src` directive
  * of `build/_headers` with the supplied nonce. Idempotent: a missing
@@ -239,9 +263,10 @@ async function main() {
 	// Per-build CSP nonce. Generated AFTER the SRI pass so a partial
 	// failure on the SRI side does not leak a valid nonce to the
 	// filesystem.
+	const teamProxyOrigin = parseTeamProxyOrigin();
 	const nonce = generateNonce();
 	const { html: htmlWithNonce } = stampInlineScriptNonce(rewritten, nonce);
-	rewritten = htmlWithNonce;
+	rewritten = appendConnectSrc(htmlWithNonce, teamProxyOrigin);
 
 	const integrityOut = resolve(buildDir, 'integrity.json');
 	await writeFile(indexPath, rewritten, 'utf8');
@@ -252,7 +277,10 @@ async function main() {
 	// before this script runs, so the placeholder is guaranteed to be
 	// present (unless `static/_headers` drifts away from the contract).
 	const headersSource = await readFile(headersPath, 'utf8');
-	const headersWithNonce = rewriteHeadersNonce(headersSource, nonce);
+	const headersWithNonce = appendConnectSrc(
+		rewriteHeadersNonce(headersSource, nonce),
+		teamProxyOrigin
+	);
 	await writeFile(headersPath, headersWithNonce, 'utf8');
 	await writeFile(nonceFilePath, `${nonce}\n`, 'utf8');
 

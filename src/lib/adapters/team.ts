@@ -14,10 +14,24 @@ export interface TeamSnapshot {
 	files: RemoteFile[];
 	member: TeamMember;
 }
+export function teamProxyOrigin(): string {
+	return (import.meta.env?.VITE_TEAM_PROXY_URL ?? '').trim().replace(/\/+$/, '');
+}
+export function teamWsUrl(): string {
+	const base = teamProxyOrigin();
+	if (base) {
+		return (
+			base.replace(/^https?:\/\//i, (m) => (m.toLowerCase() === 'http://' ? 'ws://' : 'wss://')) +
+			'/team-ws'
+		);
+	}
+	return 'wss://' + location.host + '/team-ws';
+}
 export async function teamRequest<T>(path: string, data?: unknown): Promise<T> {
-	const response = await fetch('/api/team/' + path, {
+	const base = teamProxyOrigin();
+	const response = await fetch(base + '/api/team/' + path, {
 		method: data === undefined ? 'GET' : 'POST',
-		credentials: 'same-origin',
+		credentials: base ? 'include' : 'same-origin',
 		cache: 'no-store',
 		redirect: 'error',
 		...(data === undefined

@@ -74,6 +74,7 @@ import {
 import { sha256Hex } from '../services/integrity';
 import { canonicalForm } from '../services/serializer.ts';
 import { readPat, readSessionMeta } from './pat-storage.ts';
+import { teamWsUrl } from '../adapters/team.ts';
 
 /**
  * System frontmatter keys live on `Issue.fields`; everything else is a
@@ -227,7 +228,7 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 		const project = member?.project;
 		const collabConfig = {
 			enabled: project ? c?.enabled !== false : (c?.enabled ?? false),
-			serverUrl: project ? 'wss://' + location.host + '/team-ws' : (c?.server_url ?? ''),
+			serverUrl: project ? teamWsUrl() : (c?.server_url ?? ''),
 			teamRoom:
 				project && source.sourcePath
 					? 'team/' +
