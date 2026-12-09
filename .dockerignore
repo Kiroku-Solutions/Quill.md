@@ -1,3 +1,13 @@
 node_modules
 .svelte-kit
 .git
+build
+.env
+.env.*
+**/.env
+**/.env.*
+**/node_modules
+**/*.sqlite*
+server/data
+test-results
+playwright-report

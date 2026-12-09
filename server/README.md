@@ -19,6 +19,9 @@ of the server process. The CLI never prints the stored token.
 
 ## Team proxy
 
+For the full frontend, API and WebSocket deployment through Docker Compose in Coolify,
+follow [the Coolify deployment guide](../docs/coolify.md). Use the root Compose file.
+
 Use Node 22+, Git, and the server dependencies (`pnpm --dir server install`). Build the web app with `pnpm build`.
 Point the environment variables in `.env.example` at a durable database, a separate encryption key and the exact public HTTPS origin. Generate the key with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and keep it in your secrets manager. Run `node --env-file=server/.env server/server.js` from the repository root. With Compose, supply the same environment to the service, and mount any private key file read-only.
 

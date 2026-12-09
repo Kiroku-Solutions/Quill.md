@@ -1,4 +1,18 @@
 services:
+  web:
+    build:
+      context: .
+    expose:
+      - '80'
+    depends_on:
+      server:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
   # Escáner de seguridad
   semgrep:
     profiles: ['tools']
@@ -12,25 +26,25 @@ services:
     # (sobrescribe el --json del Dockerfile)
     entrypoint: ['semgrep', 'scan', '--config', 'p/default']
 
-  # Hocuspocus & team proxy server (Coolify / Docker Compose ready)
+  # Servidor Hocuspocus (Opcional, ya que tienes su Dockerfile en /server)
   server:
     build:
       context: ./server
     expose:
-      - '${PORT:-1234}'
-      - '${HEALTH_PORT:-8080}'
+      - '1234'
+      - '8080'
     environment:
       - NODE_ENV=production
-      - PORT=${PORT:-1234}
-      - HEALTH_PORT=${HEALTH_PORT:-8080}
-      - QUILL_TEAM_ORIGIN
-      - QUILL_PROJECT_KEY
-      - QUILL_PROJECT_DB=${QUILL_PROJECT_DB:-/app/data/project-tokens.sqlite}
+      - PORT=1234
+      - HEALTH_PORT=8080
+      - QUILL_TEAM_ORIGIN=${QUILL_TEAM_ORIGIN:?Set the public HTTPS origin}
+      - QUILL_PROJECT_KEY=${QUILL_PROJECT_KEY:?Set a stable 64-character hexadecimal key}
+      - QUILL_PROJECT_DB=/app/data/project-tokens.sqlite
       - QUILL_GITHUB_CLIENT_ID
       - QUILL_GITHUB_PRIVATE_KEY_FILE
-      - DB_PATH=${DB_PATH:-/app/data/hocuspocus.sqlite}
+      - DB_PATH=/app/data/hocuspocus.sqlite
       - NODE_OPTIONS=--max-old-space-size=400
-      - STALE_DAYS=${STALE_DAYS:-7}
+      - STALE_DAYS=7
     deploy:
       resources:
         limits:
@@ -49,7 +63,7 @@ services:
           'CMD',
           'node',
           '-e',
-          "fetch('http://localhost:'+(process.env.HEALTH_PORT||8080)+'/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+          "fetch('http://localhost:8080/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
         ]
       interval: 30s
       timeout: 5s
