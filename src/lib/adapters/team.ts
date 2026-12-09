@@ -14,6 +14,13 @@ export interface TeamSnapshot {
 	files: RemoteFile[];
 	member: TeamMember;
 }
+export interface TeamAuditEntry {
+	time: number;
+	actor: string;
+	action: string;
+	result: number;
+	commitSha: string | null;
+}
 export function teamProxyOrigin(): string {
 	return (import.meta.env?.VITE_TEAM_PROXY_URL ?? '').trim().replace(/\/+$/, '');
 }

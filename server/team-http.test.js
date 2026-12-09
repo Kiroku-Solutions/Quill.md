@@ -102,6 +102,13 @@ test('HTTP enforces project, role, origin and revocation on every operation', as
 		.prepare("SELECT actor,commit_sha FROM team_audit WHERE action='commit' AND result=200")
 		.get();
 	assert.deepEqual(audit, { actor: 'editor@example.org', commit_sha: commitSha });
+	assert.equal((await post(project + '/audit', {}, editor)).status, 403);
+	const auditRes = await post(project + '/audit', { limit: 20 }, admin);
+	assert.equal(auditRes.status, 200);
+	const auditEntries = await auditRes.json();
+	assert.ok(
+		auditEntries.some((e) => e.actor === 'editor@example.org' && e.commitSha === commitSha)
+	);
 	const snapshot = await (await post(project + '/snapshot', {}, editor)).json();
 	assert.equal(snapshot.files[0].content, 'Issue');
 	access.setScope(project, '.quill.md/envs/qa/issues', 'team/planning');

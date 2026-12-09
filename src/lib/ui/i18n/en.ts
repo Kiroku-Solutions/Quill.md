@@ -28,7 +28,38 @@ export const en = {
 		connectSetupKey: 'Proxy setup key',
 		connectSubmit: 'Connect & open project',
 		connectConflict:
-			'This repository is already connected. Ask its administrator for an invitation.'
+			'This repository is already connected. Ask its administrator for an invitation.',
+		connectButton: 'Connect repository',
+		connectHint:
+			'Use a scoped PAT with repository read/write access. It is stored encrypted on the proxy.',
+		connectRepoPlaceholder: 'https://github.com/owner/repo',
+		connectEmailPlaceholder: 'you@company.com',
+		projectsSubtitle: 'Open a shared repository without entering a PAT, or connect a new one.',
+		projectsEmpty: 'No shared repositories connected yet. Connect one or open an invitation link.',
+		projectsSearch: 'Filter repositories by name, branch, or role…',
+		projectsNoMatch: 'No connected repositories match your filter.',
+		inviteBannerTitle: 'You have a pending project invitation',
+		inviteBannerBody: 'Accept to sign in securely and open the shared board.',
+		tabMembers: 'Members',
+		tabActivity: 'Activity',
+		tabCredential: 'Credential',
+		copyLink: 'Copy link',
+		copied: 'Copied',
+		inviteHeading: 'Invite a teammate',
+		inviteSubtitle:
+			'Generate a private single-use link. Teammates do not need GitHub or GitLab access.',
+		membersHeading: 'Active members',
+		membersEmpty: 'No members found.',
+		activityHeading: 'Audit log',
+		activitySubtitle:
+			'Every commit, invite, role change, and live room session recorded by the proxy.',
+		activityFilter: 'Filter by email, action, or commit…',
+		activityEmpty: 'No recorded activity yet.',
+		activityRefresh: 'Refresh',
+		credentialHeading: 'Repository credential',
+		credentialSubtitle:
+			'Replace the encrypted PAT stored on the proxy without disconnecting your team.',
+		manageSubtitle: 'Manage roles, inspect programmer activity, and rotate the project token.'
 	},
 	common: {
 		increaseZoom: 'Zoom in',
@@ -118,7 +149,8 @@ export const en = {
 			wiki: 'Wiki',
 			adr: 'ADRs',
 			todo: 'To-Do List',
-			deploy: 'Deploy / CI'
+			deploy: 'Deploy / CI',
+			roles: 'Project access'
 		},
 		expandNav: 'Expand navigation',
 		collapseNav: 'Collapse navigation',

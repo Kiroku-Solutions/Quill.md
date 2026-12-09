@@ -164,6 +164,12 @@ export function teamAccess(db, now = Date.now) {
 		audit: (project, actor, action, result, sha = null) =>
 			db
 				.prepare('INSERT INTO team_audit VALUES (?,?,?,?,?,?)')
-				.run(now(), project, actor, action, result, sha)
+				.run(now(), project, actor, action, result, sha),
+		auditLog: (project, limit = 50) =>
+			db
+				.prepare(
+					'SELECT time, actor, action, result, commit_sha AS commitSha FROM team_audit WHERE project=? ORDER BY time DESC LIMIT ?'
+				)
+				.all(project, Math.min(Math.max(Number(limit) || 50, 1), 200))
 	};
 }

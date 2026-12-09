@@ -115,7 +115,7 @@ const server = new Server({
 
 	async onChange({ context, documentName, connection }) {
 		if (team && connection && context?.project)
-			team.access.audit(context.project, context.user.email, 'room.update ' + documentName, 200);
+			team.access.audit(context.project, context.user.id, 'room.update ' + documentName, 200);
 	},
 	async onConnect() {
 		// Event handler for new connections

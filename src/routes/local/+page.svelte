@@ -75,6 +75,8 @@
 			<TodoView />
 		{:else if stores.view.view === 'deploy'}
 			<DeployProtectionCard variant="page" />
+		{:else}
+			<ListView />
 		{/if}
 	</div>
 

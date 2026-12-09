@@ -47,9 +47,6 @@
 <div class="flex h-full flex-col">
 	<FilterUrlSync />
 	<EditToolbar />
-	{#if stores.mode.teamMember?.role === 'admin'}<TeamMembers
-			project={stores.mode.teamMember.project}
-		/>{/if}
 
 	<div class="flex-1 overflow-y-auto {stores.view.view === 'graph' ? '' : 'pb-12'}">
 		{#if stores.mode.branchCreated && stores.view.view !== 'deploy'}
@@ -75,6 +72,13 @@
 			<TodoView />
 		{:else if stores.view.view === 'deploy'}
 			<DeployProtectionCard variant="page" />
+		{:else if stores.view.view === 'roles' && stores.mode.teamMember?.role === 'admin'}
+			<TeamMembers
+				project={stores.mode.teamMember.project}
+				repository={stores.mode.teamMember.repository}
+			/>
+		{:else}
+			<ListView />
 		{/if}
 	</div>
 

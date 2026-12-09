@@ -183,6 +183,9 @@
 
 	<h2 class="sr-only">{t('leftrail.docsHeading')}</h2>
 	{@render viewButtons(['wiki', 'adr', 'todo', 'deploy'])}
+	{#if stores.mode.teamMember?.role === 'admin'}
+		{@render viewButtons(['roles'])}
+	{/if}
 
 	{#if stores.templates.templates.length > 0}
 		<details class="mt-4 border-t border-border pt-2">

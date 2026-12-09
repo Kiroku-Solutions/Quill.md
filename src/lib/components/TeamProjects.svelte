@@ -2,24 +2,69 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { Alert, Button, Card } from '$lib/ui';
+	import Users from '@lucide/svelte/icons/users';
+	import UserPlus from '@lucide/svelte/icons/user-plus';
+	import GitBranch from '@lucide/svelte/icons/git-branch';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Search from '@lucide/svelte/icons/search';
+	import Lock from '@lucide/svelte/icons/lock';
+	import X from '@lucide/svelte/icons/x';
+	import { Alert, Badge, Button, Card, Input, Modal } from '$lib/ui';
 	import { t } from '$lib/ui/strings';
-	import { teamProjects, teamRequest, type TeamMember } from '$lib/adapters/team';
+	import { teamProjects, teamRequest, type TeamMember, type TeamRole } from '$lib/adapters/team';
 	import { brandRepoUrl, brandBranch } from '$lib/adapters/remote';
 	import { getStores } from '$lib/state';
+
 	const stores = getStores();
 	let projects = $state<TeamMember[]>([]);
 	let proxyAvailable = $state(false);
 	let setupKeyRequired = $state(false);
 	let invitation = $state('');
+	let searchQuery = $state('');
+	let connectModalOpen = $state(false);
 	let repoInput = $state('');
 	let branchInput = $state('quill-md');
 	let emailInput = $state('');
 	let tokenInput = $state('');
 	let setupKeyInput = $state('');
 	let busy = $state(false);
+	let openingId = $state<string | null>(null);
 	let error = $state('');
-	const field = 'min-h-10 w-full rounded border border-border bg-background px-3 text-sm';
+	let connectError = $state('');
+
+	function parseRepoLabel(url: string): { owner: string; name: string; host: string } {
+		try {
+			const parsed = new URL(url);
+			const parts = parsed.pathname.split('/').filter(Boolean);
+			return {
+				owner: parts[0] ?? parsed.hostname,
+				name: (parts[1] ?? url).replace(/\.git$/i, ''),
+				host: parsed.hostname.includes('gitlab') ? 'GitLab' : 'GitHub'
+			};
+		} catch {
+			return { owner: '', name: url, host: 'Git' };
+		}
+	}
+
+	function roleBadgeVariant(role: TeamRole): 'primary' | 'success' | 'ghost' {
+		if (role === 'admin') return 'primary';
+		if (role === 'editor') return 'success';
+		return 'ghost';
+	}
+
+	const filteredProjects = $derived.by(() => {
+		const q = searchQuery.trim().toLowerCase();
+		if (!q) return projects;
+		return projects.filter(
+			(m) =>
+				m.repository.toLowerCase().includes(q) ||
+				(m.branch ?? 'quill-md').toLowerCase().includes(q) ||
+				m.role.toLowerCase().includes(q) ||
+				m.email.toLowerCase().includes(q)
+		);
+	});
+
 	onMount(() => {
 		const key = new URLSearchParams(location.hash.slice(1)).get('team-invite');
 		if (key) {
@@ -36,6 +81,7 @@
 				if (key) error = t('team.failed');
 			});
 	});
+
 	async function open(member: TeamMember) {
 		await stores.mode.openRemote(
 			{
@@ -48,9 +94,11 @@
 		if (!stores.config.config && member.role !== 'admin') throw new Error(t('team.setup'));
 		await goto(!stores.config.config ? resolve('/wizard') : resolve('/remote'));
 	}
+
 	async function enter(member?: TeamMember) {
 		if (busy) return;
 		busy = true;
+		openingId = member?.project ?? null;
 		error = '';
 		try {
 			if (member) await open(member);
@@ -67,13 +115,26 @@
 			error = cause instanceof Error ? cause.message : t('team.failed');
 		} finally {
 			busy = false;
+			openingId = null;
 		}
 	}
+
+	function openConnectModal() {
+		connectError = '';
+		connectModalOpen = true;
+	}
+
+	function closeConnectModal() {
+		if (busy) return;
+		connectModalOpen = false;
+		connectError = '';
+	}
+
 	async function connect(event: SubmitEvent) {
 		event.preventDefault();
 		if (busy) return;
 		busy = true;
-		error = '';
+		connectError = '';
 		try {
 			const repository = repoInput
 				.trim()
@@ -92,10 +153,11 @@
 			projects = res.projects;
 			const created = projects.find((item) => item.project === project);
 			if (!created) throw new Error(t('team.denied'));
+			connectModalOpen = false;
 			await open(created);
 		} catch (cause) {
 			const status = (cause as { status?: number })?.status;
-			error =
+			connectError =
 				status === 409
 					? t('team.connectConflict')
 					: cause instanceof Error
@@ -108,69 +170,287 @@
 </script>
 
 {#if invitation || projects.length || proxyAvailable || error}
-	<Card class="gap-3 !p-5">
-		<h2 class="text-lg font-semibold">{t('team.projects')}</h2>
-		{#if invitation}<Button loading={busy} onclick={() => enter()}>{t('team.accept')}</Button>{/if}
-		{#each projects as member (member.project)}
-			<Button variant="outline" disabled={busy} onclick={() => enter(member)}
-				>{member.repository} · {t('team.' + member.role)}</Button
-			>
-		{/each}
-		{#if proxyAvailable}
-			<details class="rounded border border-border p-3" data-testid="team-connect-details">
-				<summary class="cursor-pointer text-sm font-medium">{t('team.connectTitle')}</summary>
-				<form class="mt-3 grid gap-3 sm:grid-cols-2" onsubmit={connect}>
-					<label class="grid gap-1 text-xs font-medium sm:col-span-2">
-						<span>{t('team.connectRepo')}</span>
-						<input
-							class={field}
-							type="url"
-							bind:value={repoInput}
-							placeholder="https://github.com/owner/repo"
-							required
-							disabled={busy}
-						/>
-					</label>
-					<label class="grid gap-1 text-xs font-medium">
-						<span>{t('team.connectEmail')}</span>
-						<input class={field} type="email" bind:value={emailInput} required disabled={busy} />
-					</label>
-					<label class="grid gap-1 text-xs font-medium">
-						<span>{t('team.connectBranch')}</span>
-						<input class={field} type="text" bind:value={branchInput} required disabled={busy} />
-					</label>
-					<label class="grid gap-1 text-xs font-medium sm:col-span-2">
-						<span>{t('team.connectToken')}</span>
-						<input
-							class={field}
-							type="password"
-							autocomplete="off"
-							bind:value={tokenInput}
-							required
-							disabled={busy}
-						/>
-					</label>
-					{#if setupKeyRequired}
-						<label class="grid gap-1 text-xs font-medium sm:col-span-2">
-							<span>{t('team.connectSetupKey')}</span>
-							<input
-								class={field}
-								type="password"
-								autocomplete="off"
-								bind:value={setupKeyInput}
-								required
-								disabled={busy}
-							/>
-						</label>
-					{/if}
-					<div class="sm:col-span-2">
-						<Button type="submit" loading={busy} data-testid="team-connect-submit">
-							{t('team.connectSubmit')}
-						</Button>
+	<Card class="gap-5 !p-5 shadow-none sm:!p-6">
+		<!-- Header -->
+		<div class="flex flex-wrap items-start justify-between gap-3">
+			<div class="flex items-start gap-3">
+				<div class="rounded-lg bg-primary/10 p-2.5 text-primary">
+					<Users class="h-5 w-5" aria-hidden="true" />
+				</div>
+				<div class="min-w-0">
+					<div class="flex items-center gap-2">
+						<h2 class="text-lg font-semibold tracking-tight text-foreground">
+							{t('team.projects')}
+						</h2>
+						{#if projects.length > 0}
+							<Badge variant="ghost" size="sm">{projects.length}</Badge>
+						{/if}
 					</div>
-				</form>
-			</details>
+					<p class="mt-0.5 text-sm leading-relaxed text-muted-foreground">
+						{t('team.projectsSubtitle')}
+					</p>
+				</div>
+			</div>
+
+			{#if proxyAvailable}
+				<Button
+					variant="outline"
+					size="sm"
+					class="min-h-10 shrink-0 cursor-pointer gap-1.5 !rounded-md"
+					onclick={openConnectModal}
+					data-testid="team-connect-open"
+				>
+					<Plus class="h-4 w-4" aria-hidden="true" />
+					<span>{t('team.connectButton')}</span>
+				</Button>
+			{/if}
+		</div>
+
+		<!-- Pending invitation callout -->
+		{#if invitation}
+			<div
+				class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/40 bg-primary/5 p-4"
+			>
+				<div class="flex items-start gap-3">
+					<div class="rounded-lg bg-primary/15 p-2 text-primary">
+						<UserPlus class="h-5 w-5" aria-hidden="true" />
+					</div>
+					<div class="min-w-0">
+						<p class="text-sm font-semibold text-foreground">{t('team.inviteBannerTitle')}</p>
+						<p class="mt-0.5 text-xs text-muted-foreground">{t('team.inviteBannerBody')}</p>
+					</div>
+				</div>
+				<Button
+					variant="primary"
+					size="sm"
+					loading={busy}
+					class="min-h-10 cursor-pointer !rounded-md"
+					onclick={() => enter()}
+				>
+					{t('team.accept')}
+				</Button>
+			</div>
 		{/if}
+
+		<!-- Multi-repo filter when 4+ repos connected -->
+		{#if projects.length > 3}
+			<div class="relative">
+				<Search
+					class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+					aria-hidden="true"
+				/>
+				<input
+					type="search"
+					bind:value={searchQuery}
+					placeholder={t('team.projectsSearch')}
+					aria-label={t('team.projectsSearch')}
+					class="min-h-10 w-full rounded-md border border-border bg-background pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none"
+				/>
+			</div>
+		{/if}
+
+		<!-- Connected repositories grid -->
+		{#if projects.length > 0}
+			{#if filteredProjects.length > 0}
+				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+					{#each filteredProjects as member (member.project)}
+						{@const info = parseRepoLabel(member.repository)}
+						<button
+							type="button"
+							disabled={busy}
+							onclick={() => enter(member)}
+							class="group flex min-w-0 cursor-pointer flex-col gap-3 rounded-xl border border-border bg-background p-4 text-left transition-colors duration-200 hover:border-primary/50 hover:bg-muted/25 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+						>
+							<div class="flex items-start justify-between gap-2">
+								<div class="min-w-0">
+									<div class="flex items-center gap-1.5 text-xs text-muted-foreground">
+										<span class="font-medium">{info.host}</span>
+										<span aria-hidden="true">/</span>
+										<span class="truncate">{info.owner}</span>
+									</div>
+									<p class="mt-0.5 truncate text-sm font-semibold text-foreground">
+										{info.name}
+									</p>
+								</div>
+								<Badge variant={roleBadgeVariant(member.role)} size="sm">
+									{t('team.' + member.role)}
+								</Badge>
+							</div>
+
+							<div
+								class="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs text-muted-foreground"
+							>
+								<div class="flex min-w-0 items-center gap-2">
+									<span class="inline-flex shrink-0 items-center gap-1 font-mono">
+										<GitBranch class="h-3.5 w-3.5" aria-hidden="true" />
+										{member.branch ?? 'quill-md'}
+									</span>
+									<span class="opacity-40" aria-hidden="true">·</span>
+									<span class="truncate">{member.email}</span>
+								</div>
+								<ArrowRight
+									class="h-4 w-4 shrink-0 text-muted-foreground transition-colors duration-200 group-hover:text-primary"
+									aria-hidden="true"
+								/>
+							</div>
+							{#if openingId === member.project}
+								<span class="sr-only">{t('common.loading')}</span>
+							{/if}
+						</button>
+					{/each}
+				</div>
+			{:else}
+				<p
+					class="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground"
+				>
+					{t('team.projectsNoMatch')}
+				</p>
+			{/if}
+		{:else if proxyAvailable && !invitation}
+			<p
+				class="rounded-lg border border-dashed border-border bg-background/60 p-4 text-sm text-muted-foreground"
+			>
+				{t('team.projectsEmpty')}
+			</p>
+		{/if}
+
 		{#if error}<Alert variant="error">{error}</Alert>{/if}
 	</Card>
 {/if}
+
+<Modal open={connectModalOpen} onclose={closeConnectModal} class="max-w-xl">
+	<div class="flex flex-col gap-5" data-testid="team-connect-modal">
+		<div class="flex items-start justify-between gap-4 border-b border-border pb-4">
+			<div class="flex items-start gap-3">
+				<div class="rounded-lg bg-primary/10 p-2 text-primary">
+					<GitBranch class="h-5 w-5" aria-hidden="true" />
+				</div>
+				<div>
+					<h2 class="text-lg font-semibold text-foreground">{t('team.connectTitle')}</h2>
+					<p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+						{t('team.connectHint')}
+					</p>
+				</div>
+			</div>
+			<button
+				type="button"
+				aria-label={t('common.close')}
+				onclick={closeConnectModal}
+				class="cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors duration-200 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+			>
+				<X class="h-4 w-4" aria-hidden="true" />
+			</button>
+		</div>
+
+		<form class="grid gap-4 sm:grid-cols-2" onsubmit={connect}>
+			<div class="flex flex-col gap-1.5 sm:col-span-2">
+				<label for="team-connect-repo" class="text-xs font-medium text-foreground">
+					{t('team.connectRepo')}
+				</label>
+				<Input
+					id="team-connect-repo"
+					type="url"
+					bind:value={repoInput}
+					placeholder={t('team.connectRepoPlaceholder')}
+					required
+					disabled={busy}
+					class="!h-10 !rounded-md"
+				/>
+			</div>
+
+			<div class="flex flex-col gap-1.5">
+				<label for="team-connect-email" class="text-xs font-medium text-foreground">
+					{t('team.connectEmail')}
+				</label>
+				<Input
+					id="team-connect-email"
+					type="email"
+					bind:value={emailInput}
+					placeholder={t('team.connectEmailPlaceholder')}
+					required
+					disabled={busy}
+					class="!h-10 !rounded-md"
+				/>
+			</div>
+
+			<div class="flex flex-col gap-1.5">
+				<label for="team-connect-branch" class="text-xs font-medium text-foreground">
+					{t('team.connectBranch')}
+				</label>
+				<Input
+					id="team-connect-branch"
+					type="text"
+					bind:value={branchInput}
+					required
+					disabled={busy}
+					class="!h-10 !rounded-md font-mono"
+				/>
+			</div>
+
+			<div class="flex flex-col gap-1.5 sm:col-span-2">
+				<label for="team-connect-token" class="text-xs font-medium text-foreground">
+					{t('team.connectToken')}
+				</label>
+				<Input
+					id="team-connect-token"
+					type="password"
+					autocomplete="off"
+					bind:value={tokenInput}
+					required
+					disabled={busy}
+					class="!h-10 !rounded-md"
+				/>
+			</div>
+
+			{#if setupKeyRequired}
+				<div class="flex flex-col gap-1.5 sm:col-span-2">
+					<label
+						for="team-connect-setup-key"
+						class="inline-flex items-center gap-1.5 text-xs font-medium text-foreground"
+					>
+						<Lock class="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+						{t('team.connectSetupKey')}
+					</label>
+					<Input
+						id="team-connect-setup-key"
+						type="password"
+						autocomplete="off"
+						bind:value={setupKeyInput}
+						required
+						disabled={busy}
+						class="!h-10 !rounded-md"
+					/>
+				</div>
+			{/if}
+
+			{#if connectError}
+				<div class="sm:col-span-2">
+					<Alert variant="error">{connectError}</Alert>
+				</div>
+			{/if}
+
+			<div class="flex items-center justify-end gap-2 border-t border-border pt-4 sm:col-span-2">
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					disabled={busy}
+					class="cursor-pointer !rounded-md"
+					onclick={closeConnectModal}
+				>
+					{t('common.cancel')}
+				</Button>
+				<Button
+					type="submit"
+					variant="primary"
+					size="sm"
+					loading={busy}
+					class="cursor-pointer !rounded-md"
+					data-testid="team-connect-submit"
+				>
+					{t('team.connectSubmit')}
+				</Button>
+			</div>
+		</form>
+	</div>
+</Modal>

@@ -207,6 +207,7 @@ export function teamHandler({
 					} else {
 						if (actor.role !== 'admin') throw new TeamError(403);
 						if (action === 'members') result = access.members(project);
+						else if (action === 'audit') result = access.auditLog(project, data.limit);
 						else if (action === 'invite' || action === 'member') {
 							const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
 							if (!(roles.includes(data.role) || (action === 'member' && data.role === null)))
@@ -229,7 +230,7 @@ export function teamHandler({
 					}
 				}
 			}
-			if (actor)
+			if (actor && action !== 'members' && action !== 'audit')
 				access.audit(project, actor.email, target ? action + ' ' + target : action, 200, commit);
 			res.writeHead(200, {
 				...cors,

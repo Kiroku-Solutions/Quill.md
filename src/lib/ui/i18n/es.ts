@@ -28,7 +28,39 @@ export const es: Translations = {
 		connectToken: 'Token de acceso al repositorio (PAT)',
 		connectSetupKey: 'Clave de configuración del proxy',
 		connectSubmit: 'Conectar y abrir proyecto',
-		connectConflict: 'Este repositorio ya está conectado. Pide una invitación a su administrador.'
+		connectConflict: 'Este repositorio ya está conectado. Pide una invitación a su administrador.',
+		connectButton: 'Conectar repositorio',
+		connectHint:
+			'Usa un PAT limitado al repositorio con lectura/escritura. Se guarda cifrado en el proxy.',
+		connectRepoPlaceholder: 'https://github.com/owner/repo',
+		connectEmailPlaceholder: 'tu@empresa.com',
+		projectsSubtitle: 'Abre un repositorio compartido sin pedir PAT o conecta uno nuevo.',
+		projectsEmpty:
+			'Aún no tienes repositorios compartidos. Conecta uno o abre un enlace de invitación.',
+		projectsSearch: 'Filtrar repositorios por nombre, rama o rol…',
+		projectsNoMatch: 'Ningún repositorio conectado coincide con el filtro.',
+		inviteBannerTitle: 'Tienes una invitación pendiente a un proyecto',
+		inviteBannerBody: 'Acéptala para iniciar sesión de forma segura y abrir el tablero compartido.',
+		tabMembers: 'Miembros',
+		tabActivity: 'Actividad',
+		tabCredential: 'Credencial',
+		copyLink: 'Copiar enlace',
+		copied: 'Copiado',
+		inviteHeading: 'Invitar a un miembro',
+		inviteSubtitle:
+			'Genera un enlace privado de un solo uso. Tu equipo no necesita acceso a GitHub ni GitLab.',
+		membersHeading: 'Miembros activos',
+		membersEmpty: 'No hay miembros registrados.',
+		activityHeading: 'Registro de actividad',
+		activitySubtitle:
+			'Cada commit, invitación, cambio de rol y sesión en vivo registrada por el proxy.',
+		activityFilter: 'Filtrar por correo, acción o commit…',
+		activityEmpty: 'Aún no hay actividad registrada.',
+		activityRefresh: 'Actualizar',
+		credentialHeading: 'Credencial del repositorio',
+		credentialSubtitle:
+			'Reemplaza el PAT cifrado guardado en el proxy sin desconectar a tu equipo.',
+		manageSubtitle: 'Gestiona roles, revisa la actividad de cada programador y rota el token.'
 	},
 	common: {
 		increaseZoom: 'Acercar',
@@ -118,7 +150,8 @@ export const es: Translations = {
 			wiki: 'Wiki',
 			adr: 'ADRs',
 			todo: 'Lista To-Do',
-			deploy: 'Deploy / CI'
+			deploy: 'Deploy / CI',
+			roles: 'Roles y acceso'
 		},
 		expandNav: 'Expandir navegación',
 		collapseNav: 'Contraer navegación',
