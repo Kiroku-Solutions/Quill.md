@@ -1,6 +1,26 @@
 import type { Params } from './types';
 
 export const en = {
+	team: {
+		projects: 'Team projects',
+		accept: 'Accept project invitation',
+		members: 'Project access',
+		reader: 'Reader',
+		editor: 'Editor',
+		admin: 'Administrator',
+		role: 'Role',
+		email: 'Member email',
+		invite: 'Create sign-in link',
+		link: 'Share this single-use link privately with this member. It expires in 24 hours.',
+		revoke: 'Revoke access',
+		credential: 'New project credential',
+		rotate: 'Replace credential',
+		saved: 'Changes saved.',
+		denied: 'Access denied. Request a new invitation from the project administrator.',
+		conflict: 'The project changed. Refresh and try again.',
+		failed: 'The project service is unavailable. Try again.',
+		setup: 'An administrator needs to initialize this project first.'
+	},
 	common: {
 		increaseZoom: 'Zoom in',
 		decreaseZoom: 'Zoom out',

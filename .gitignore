@@ -49,7 +49,8 @@ quill-skill-workspace
 quill-mcp-server/dist/
 
 # Server
-server/*.sqlite
+server/*.sqlite*
+server/data/
 server/package-lock.json
 playwright-report/
 test-results/

@@ -103,7 +103,7 @@ The application interacts with two external resources only:
 1. **The local file system** (in Local Edit Mode) — the user's folder on disk, accessed through FSA.
 2. **A remote Git repository** (in Remote Edit Mode) — accessed through the registered provider's REST API (GitHub REST for `github.com`; GitLab REST for `gitlab.com`). Provider REST endpoints ship permissive CORS — no CORS proxy is needed.
 
-There is no first-party server. There is no analytics. The Personal Access Token is held in `sessionStorage` (session-scoped — cleared on tab close / sign-out) and is never written to IndexedDB, `localStorage`, URLs, or any non-namespaced key.
+In the standalone deployment there is no first-party server. Team projects use an optional same-origin backend for invitation redemption, sessions, scoped Git synchronization and collaborative rooms. Team roles apply to Quill. The deployment operator selects the repository, branch and shared paths. See [Team proxy](../server/README.md#team-proxy). There is no analytics. The Personal Access Token is held in `sessionStorage` (session-scoped — cleared on tab close / sign-out) and is never written to IndexedDB, `localStorage`, URLs, or any non-namespaced key.
 
 ### 2.2 Operating Modes
 

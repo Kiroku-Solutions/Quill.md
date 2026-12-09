@@ -3,10 +3,16 @@ services:
     build: .
     ports:
       - '1234:1234'
+      - '127.0.0.1:8080:8080'
     environment:
       - NODE_ENV=production
       - PORT=1234
       - HEALTH_PORT=8080
+      - QUILL_TEAM_ORIGIN
+      - QUILL_PROJECT_KEY
+      - QUILL_PROJECT_DB=/app/data/project-tokens.sqlite
+      - QUILL_GITHUB_CLIENT_ID
+      - QUILL_GITHUB_PRIVATE_KEY_FILE
       - DB_PATH=/app/data/hocuspocus.sqlite
       # V8 heap limit — ~80% of container memory limit to let GC act before OOM
       - NODE_OPTIONS=--max-old-space-size=400

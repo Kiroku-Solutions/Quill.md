@@ -72,7 +72,8 @@ export interface ConfigStore {
  */
 export function createConfigStore(
 	adapterProvider: () => WritableDirectoryAdapter | ReadOnlyDirectoryAdapter | null,
-	ctx?: StateContext
+	ctx?: StateContext,
+	canEdit: () => boolean = () => true
 ): ConfigStore {
 	let config = $state<Config | null>(null);
 	let status = $state<ConfigStatus>('idle');
@@ -191,7 +192,7 @@ export function createConfigStore(
 			error = err;
 			return;
 		}
-		if (isReadOnlyAdapter(adapter)) {
+		if (!canEdit() || isReadOnlyAdapter(adapter)) {
 			// Remote mode is read-only. Mirror the documented no-op so
 			// future callers that bypass the disabled UI don't silently
 			// succeed. The store's `status` is left as-is — the caller
@@ -231,7 +232,7 @@ export function createConfigStore(
 		},
 		get isReadOnly() {
 			const adapter = adapterProvider();
-			return adapter ? isReadOnlyAdapter(adapter) : true;
+			return !canEdit() || !adapter || isReadOnlyAdapter(adapter);
 		},
 		load,
 		refresh,

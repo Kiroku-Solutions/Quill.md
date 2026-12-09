@@ -2,6 +2,26 @@ import type { Params } from './types';
 import type { Translations } from './en';
 
 export const es: Translations = {
+	team: {
+		projects: 'Proyectos del equipo',
+		accept: 'Aceptar invitación al proyecto',
+		members: 'Acceso al proyecto',
+		reader: 'Lector',
+		editor: 'Editor',
+		admin: 'Administrador',
+		role: 'Rol',
+		email: 'Correo del miembro',
+		invite: 'Crear enlace de acceso',
+		link: 'Comparte este enlace de un solo uso en privado con esta persona. Caduca en 24 horas.',
+		revoke: 'Revocar acceso',
+		credential: 'Nueva credencial del proyecto',
+		rotate: 'Reemplazar credencial',
+		saved: 'Cambios guardados.',
+		denied: 'Acceso denegado. Solicita una invitación al administrador del proyecto.',
+		conflict: 'El proyecto cambió. Actualiza y vuelve a intentarlo.',
+		failed: 'El servicio del proyecto no está disponible. Vuelve a intentarlo.',
+		setup: 'Un administrador debe inicializar este proyecto primero.'
+	},
 	common: {
 		increaseZoom: 'Acercar',
 		decreaseZoom: 'Alejar',

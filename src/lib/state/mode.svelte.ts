@@ -40,6 +40,9 @@
  * `openLocalFolder()` / `switchFolder()` / `signOut()`.
  */
 
+import { allowedPath } from '../../../server/team-paths.js';
+import { t } from '../ui/strings';
+import { teamRequest, type TeamMember } from '../adapters/team';
 import { handleStore } from '../adapters/index.ts';
 import {
 	clearCache,
@@ -76,6 +79,7 @@ export type Mode = 'home' | 'local' | 'remote';
  * provider's authenticated user identity.
  */
 export interface RemoteCredentials {
+	readonly teamProject?: string;
 	readonly url: RepoUrl;
 	readonly branch: Branch;
 	/** Edit branch (overrides `RemoteConfig.edit_branch` and the `quill-md` default). */
@@ -98,6 +102,7 @@ export interface RemoteCredentials {
  * is injected by tests; production callers omit it.
  */
 export interface ModeStore {
+	readonly teamMember?: TeamMember | null;
 	readonly mode: Mode;
 	readonly activeHandle: FileSystemDirectoryHandle | null;
 	readonly recentHandles: readonly HandleRecord[];
@@ -311,6 +316,7 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 	// Deliberately NOT a rune — keeping it out of the reactivity graph is
 	// a security boundary (NFR-2): no consumer can subscribe to a PAT slot
 	// because there is no PAT slot in the public surface.
+	let teamMember = $state<TeamMember | null>(null);
 	let _patScope: { url: RepoUrl; branch: Branch } | null = null;
 
 	// ─── Internal helpers ──────────────────────────────────────────────
@@ -351,24 +357,32 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 
 	// ─── Public actions ────────────────────────────────────────────────
 
-	async function bootstrap(): Promise<void> {
+	let restoring: Promise<void> | null = null;
+	function bootstrap(): Promise<void> {
+		restoring ??= restoreSession().finally(() => {
+			restoring = null;
+		});
+		return restoring;
+	}
+	async function restoreSession(): Promise<void> {
 		// Remote-session restoration (FR-5 silent restore). If the previous
 		// session left a PAT + session metadata in sessionStorage, attempt a
 		// low-cost refresh. A successful refresh restores the adapter without
 		// re-prompting the user; a stale PAT drops the session silently.
 		const persistedPat = readPat();
 		const persistedMeta = readSessionMeta();
-		if (persistedPat && persistedMeta) {
+		if (persistedMeta && (persistedMeta.teamProject || persistedPat)) {
 			try {
 				await openRemote(
 					{
 						url: persistedMeta.url,
+						teamProject: persistedMeta.teamProject,
 						branch: persistedMeta.editBranch,
 						editBranch: persistedMeta.editBranch,
 						customBaseUrl: persistedMeta.customBaseUrl,
 						readOnly: persistedMeta.readOnly
 					},
-					persistedPat
+					persistedMeta.teamProject ? '' : (persistedPat ?? '')
 				);
 				return;
 			} catch {
@@ -410,6 +424,11 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		}
 		activeHandle = handle;
 		if (createLocal) localAdapter = createLocal(handle);
+		if (teamMember) {
+			commitQueue.stop();
+			teamMember = null;
+			clearPat();
+		}
 		// Drop any remote session — switching folder is a sign-out from remote.
 		_patScope = null;
 		remoteAdapter = null;
@@ -472,14 +491,19 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 			editBranch: creds.editBranch,
 			customBaseUrl: creds.customBaseUrl,
 			preferredProviderId: creds.preferredProviderId,
+			teamProject: creds.teamProject,
 			commitAuthor: author
 		});
 		return {
 			fetchResult,
-			scope: { url: creds.url, branch: creds.branch }
+			scope: { url: creds.teamProject ? fetchResult.url : creds.url, branch: creds.branch }
 		};
 	}
 
+	function checkTeamWrite(path: string) {
+		if (teamMember && !allowedPath(teamMember.role, path, teamMember.issueRoot))
+			throw new Error(t('team.denied'));
+	}
 	async function openRemote(creds: RemoteCredentials, pat: string): Promise<void> {
 		const { fetchResult, scope } = await consumePatAndFetch(creds, pat);
 		_patScope = scope;
@@ -494,17 +518,20 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		proxyWarning = null;
 		// Stamp the fetch timestamp so the toolbar can show "Last fetched".
 		lastFetchedAt = Date.now();
-		isReadOnly = !pat || creds.readOnly === true;
+		teamMember = fetchResult.teamMember ?? null;
+		isReadOnly = teamMember ? teamMember.role === 'reader' : !pat || creds.readOnly === true;
 		// Persist the PAT to sessionStorage (ERS C-6 amendment) so a refresh
 		// does not re-prompt the user. Cleared on `signOut` and on tab close.
-		writePat(pat);
+		if (teamMember) clearPat();
+		else writePat(pat);
 		// Persist the non-secret session metadata alongside the PAT so a
 		// refresh can silently restore the remote session without the user
 		// re-submitting the URL / branch / provider. The PAT itself never
 		// touches this struct — it lives in a separate sessionStorage key.
 		writeSessionMeta({
 			providerId: fetchResult.providerId,
-			url: creds.url,
+			url: scope.url,
+			teamProject: teamMember?.project,
 			editBranch: fetchResult.editBranch as Branch,
 			customBaseUrl: creds.customBaseUrl,
 			readOnly: isReadOnly,
@@ -518,6 +545,7 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		const queueState: QueueState = {
 			providerId: fetchResult.providerId,
 			parsed: fetchResult.parsed,
+			teamProject: teamMember?.project,
 			editBranch: fetchResult.editBranch,
 			author: fetchResult.author,
 			pat,
@@ -531,6 +559,7 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 			commitQueue.start(queueState);
 			remoteAdapter = new RemoteWritableAdapter({
 				readOnly: fetchResult.adapter,
+				checkWrite: teamMember ? checkTeamWrite : undefined,
 				queue: commitQueue
 			});
 		}
@@ -560,7 +589,7 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		// same UX as no session — surface the re-prompt path. The bare
 		// openRemote form rejects empty values too; we mirror that here so
 		// the toolbar does not need a separate validation step.
-		if (typeof pat !== 'string' || pat.trim() === '') {
+		if (!teamMember && (typeof pat !== 'string' || pat.trim() === '')) {
 			throw new RemotePatRequiredError('refreshRemote requires a non-empty PAT');
 		}
 		const scope = _patScope;
@@ -573,10 +602,17 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		let fetchResult: Awaited<ReturnType<typeof consumePatAndFetch>>['fetchResult'];
 		try {
 			const next = await consumePatAndFetch(
-				{ ...scope, editBranch: editBranch ?? scope.branch, readOnly: isReadOnly },
+				{
+					...scope,
+					teamProject: teamMember?.project,
+					editBranch: editBranch ?? scope.branch,
+					readOnly: isReadOnly
+				},
 				pat
 			);
 			fetchResult = next.fetchResult;
+			if (teamMember && commitQueue.depth && teamMember.branch !== fetchResult.editBranch)
+				throw new Error(t('team.conflict'));
 			editBranch = fetchResult.editBranch;
 			providerId = fetchResult.providerId;
 		} catch (cause) {
@@ -585,12 +621,21 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 			// user is reading through.
 			throw cause instanceof Error ? cause : new StateError('internal', String(cause), { cause });
 		}
+		if (fetchResult.teamMember) {
+			teamMember = fetchResult.teamMember;
+			isReadOnly = teamMember.role === 'reader';
+			if (isReadOnly) commitQueue.stop();
+		}
 		// Commit: swap adapter, bump timestamp, re-arm the queue with the
 		// new parent SHA. The queue's pending writes survive the refresh
 		// (per `setSession` semantics); only the session metadata rotates.
 		remoteAdapter = isReadOnly
 			? (fetchResult.adapter as unknown as WritableDirectoryAdapter)
-			: new RemoteWritableAdapter({ readOnly: fetchResult.adapter, queue: commitQueue });
+			: new RemoteWritableAdapter({
+					readOnly: fetchResult.adapter,
+					checkWrite: teamMember ? checkTeamWrite : undefined,
+					queue: commitQueue
+				});
 		parentSha = fetchResult.sha;
 		proxyWarning = null;
 		lastFetchedAt = Date.now();
@@ -598,6 +643,7 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 			commitQueue.setSession({
 				providerId: fetchResult.providerId,
 				parsed: fetchResult.parsed,
+				teamProject: teamMember?.project,
 				editBranch: fetchResult.editBranch,
 				author: fetchResult.author,
 				pat,
@@ -611,6 +657,14 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 	}
 
 	async function signOut(): Promise<void> {
+		if (teamMember) {
+			try {
+				await teamRequest(teamMember.project + '/logout', {});
+			} catch (error) {
+				if ((error as { status?: number }).status !== 403) throw error;
+			}
+		}
+		teamMember = null;
 		// Stop the commit queue first so a pending flush cannot land a
 		// commit after the PAT is cleared from sessionStorage.
 		commitQueue.stop();
@@ -692,6 +746,9 @@ export function createModeStore(ctx: StateContext, deps: ModeStoreDeps = {}): Mo
 		},
 		get lastFetchedAt() {
 			return lastFetchedAt;
+		},
+		get teamMember() {
+			return teamMember;
 		},
 		get remoteUrl() {
 			return _patScope?.url ?? null;

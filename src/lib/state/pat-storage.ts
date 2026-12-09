@@ -21,6 +21,7 @@ const KEY_PAT = 'quill-md.remote-pat';
 const KEY_SESSION = 'quill-md.remote-session';
 
 export interface RemoteSessionMeta {
+	readonly teamProject?: string;
 	readonly providerId: string;
 	readonly url: RepoUrl;
 	readonly editBranch: Branch;

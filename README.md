@@ -10,6 +10,7 @@ A markdown-based, local-first issue tracker that travels with your repository.
 
 - **Local-First Architecture:** Reads and writes markdown files directly to your local file system via the File System Access API. Your issues live in `.quill.md/issues/` right next to your code.
 - **Remote Edit Mode:** Connect directly to GitHub or GitLab repositories via their REST APIs. Quill fetches and commits changes to a dedicated **orphan branch** (default: `quill-md`). This ensures your issues are version-controlled alongside your project but without polluting your main codebase's history!
+- **Team projects:** A project administrator connects a repository and invites readers or editors. Members work in Quill using individual sessions. The optional HTTPS proxy stores Git credentials, authorizes each operation and synchronizes the selected branch. [Server setup](server/README.md#team-proxy)
 - **Real-Time Collaboration:** Work with your team simultaneously using our standalone WebSocket server (powered by Hocuspocus/Yjs), allowing multiplayer editing of issues and boards.
 - **Agile Methodologies on Demand:** Includes 20 built-in agile frameworks (Scrum, Kanban, SAFe, Spotify, etc.) natively translated to Spanish. The Setup Wizard instantly populates your workspace with the appropriate issue templates and workflows.
 - **Dynamic Board Views:** Switch between List, Kanban, Gantt, and Graph views to visualize your workspace.

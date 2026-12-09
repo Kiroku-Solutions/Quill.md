@@ -20,6 +20,7 @@
  *    resolve each file with Keep mine / Keep theirs.
  */
 
+import { teamQueueProvider } from '../adapters/team';
 import { resolveProvider, type ParsedRepo, type RemoteFileChange } from '../adapters/index.ts';
 import { RemoteConflictError, RemoteFetchError } from '../adapters/errors.ts';
 import { fetchSubtree } from '../adapters/remote.ts';
@@ -44,6 +45,7 @@ export interface QueuedWrite {
 }
 
 export interface QueueState {
+	readonly teamProject?: string;
 	readonly providerId: string;
 	readonly parsed: ParsedRepo;
 	readonly editBranch: string;
@@ -94,6 +96,7 @@ export function createCommitQueueStore(): CommitQueueStore {
 
 	const queue: QueuedWrite[] = [];
 	let state: QueueState | null = null;
+	let generation = 0;
 	let debounceHandle: ReturnType<typeof setTimeout> | null = null;
 
 	function bump(): void {
@@ -101,6 +104,7 @@ export function createCommitQueueStore(): CommitQueueStore {
 	}
 
 	function start(s: QueueState): void {
+		stop();
 		state = s;
 		queue.length = 0;
 		bump();
@@ -114,12 +118,14 @@ export function createCommitQueueStore(): CommitQueueStore {
 		// writes. Used by `refreshRemote` after a successful re-fetch —
 		// the queue's `pendingSnapshot` survives across the refresh, and
 		// the next `flushNow` builds on top of the new parent SHA.
-		state = s;
+		state = s.teamProject && state && queue.length ? { ...s, parentSha: state.parentSha } : s;
 		lastError = null;
 		conflicts = [];
 	}
 
 	function stop(): void {
+		generation++;
+		flushing = false;
 		state = null;
 		queue.length = 0;
 		if (debounceHandle !== null) {
@@ -196,12 +202,15 @@ export function createCommitQueueStore(): CommitQueueStore {
 		if (queue.length === 0) return;
 		const snapshot = queue.slice();
 		const s = state;
+		const activeGeneration = generation;
 		flushing = true;
 		const changes = buildChanges(snapshot);
-		let provider: ReturnType<typeof resolveProvider> | null = null;
+		let provider: ReturnType<typeof teamQueueProvider> | null = null;
 		try {
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity
-			provider = resolveProvider(new URL(s.parsed.canonicalUrl), s.providerId);
+			provider = s.teamProject
+				? teamQueueProvider(s.teamProject)
+				: // eslint-disable-next-line svelte/prefer-svelte-reactivity
+					resolveProvider(new URL(s.parsed.canonicalUrl), s.providerId);
 			const result = await provider.commitBatch({
 				parsed: s.parsed,
 				branch: s.editBranch,
@@ -214,8 +223,10 @@ export function createCommitQueueStore(): CommitQueueStore {
 
 			// Successful commit: drop the flushed items from the queue and
 			// refresh the parent SHA so the next flush builds on top.
+			if (generation !== activeGeneration) return;
 			completeFlush(snapshot, s, result.commitSha);
 		} catch (err) {
+			if (generation !== activeGeneration) return;
 			const wrapped =
 				err instanceof Error ? err : new RemoteFetchError(`Commit failed: ${String(err)}`);
 
@@ -230,6 +241,7 @@ export function createCommitQueueStore(): CommitQueueStore {
 						);
 					}
 					const remoteFiles = await provider.fetchAll(s.parsed, latestTip, s.pat);
+					if (generation !== activeGeneration) return;
 					const evaluation = evaluateRebase(snapshot, remoteFiles, latestTip.sha);
 					if (evaluation.kind === 'clean_rebase') {
 						const rebasedSession: QueueState = { ...s, parentSha: evaluation.newParentSha };
@@ -243,6 +255,7 @@ export function createCommitQueueStore(): CommitQueueStore {
 							author: rebasedSession.author,
 							pat: rebasedSession.pat
 						});
+						if (generation !== activeGeneration) return;
 						completeFlush(snapshot, rebasedSession, retryResult.commitSha);
 						lastAutoRebaseAt = Date.now();
 					} else {
@@ -256,6 +269,7 @@ export function createCommitQueueStore(): CommitQueueStore {
 						);
 					}
 				} catch (rebaseErr) {
+					if (generation !== activeGeneration) return;
 					lastError =
 						rebaseErr instanceof RemoteConflictError
 							? rebaseErr
@@ -271,8 +285,10 @@ export function createCommitQueueStore(): CommitQueueStore {
 				lastError = wrapped;
 			}
 		} finally {
-			flushing = false;
-			bump();
+			if (generation === activeGeneration) {
+				flushing = false;
+				bump();
+			}
 		}
 	}
 

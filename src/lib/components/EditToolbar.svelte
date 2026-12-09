@@ -129,7 +129,9 @@
 		refreshing = true;
 		refreshError = null;
 		try {
-			if (isRemote) {
+			if (stores.mode.teamMember) {
+				await stores.mode.refreshRemote('');
+			} else if (isRemote) {
 				promptPat = '';
 				patPromptOpen = true;
 			} else {
@@ -227,8 +229,13 @@
 	}
 
 	async function signOut(): Promise<void> {
-		await stores.mode.signOut();
-		await goto(resolve('/'));
+		try {
+			await stores.mode.signOut();
+			stores.editor.close();
+			await goto(resolve('/'));
+		} catch (error) {
+			refreshError = (error as Error).message;
+		}
 	}
 
 	async function handleImport(): Promise<void> {

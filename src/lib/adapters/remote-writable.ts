@@ -68,6 +68,7 @@ export interface ShaLookup {
  * Dependencies for {@link RemoteWritableAdapter}.
  */
 export interface RemoteWritableAdapterDeps {
+	readonly checkWrite?: (path: string) => void;
 	readonly readOnly: ShaLookup;
 	readonly queue: CommitQueueStore;
 }
@@ -90,6 +91,7 @@ export class RemoteWritableAdapter implements WritableDirectoryAdapter {
 	 */
 	readonly readOnly: ShaLookup;
 	readonly #queue: CommitQueueStore;
+	readonly #checkWrite?: (path: string) => void;
 	/**
 	 * In-memory overlay of pending writes. Keys are normalised paths
 	 * (POSIX-style, relative to the adapter root). The overlay is
@@ -107,6 +109,7 @@ export class RemoteWritableAdapter implements WritableDirectoryAdapter {
 	constructor(deps: RemoteWritableAdapterDeps) {
 		this.readOnly = deps.readOnly;
 		this.#queue = deps.queue;
+		this.#checkWrite = deps.checkWrite;
 	}
 
 	/**
@@ -198,6 +201,7 @@ export class RemoteWritableAdapter implements WritableDirectoryAdapter {
 
 	async writeTextFile(path: string, content: string): Promise<void> {
 		const normalized = normalizePath(path);
+		this.#checkWrite?.(normalized);
 		const sha = await this.#resolveExpectedSha(normalized);
 		const write: QueuedWrite = {
 			path: normalized,
@@ -214,6 +218,7 @@ export class RemoteWritableAdapter implements WritableDirectoryAdapter {
 
 	async removeFile(path: string): Promise<void> {
 		const normalized = normalizePath(path);
+		this.#checkWrite?.(normalized);
 		const sha = await this.#resolveExpectedSha(normalized);
 		const write: QueuedWrite = {
 			path: normalized,
@@ -230,6 +235,8 @@ export class RemoteWritableAdapter implements WritableDirectoryAdapter {
 	async moveFile(from: string, to: string): Promise<void> {
 		const fromNorm = normalizePath(from);
 		const toNorm = normalizePath(to);
+		this.#checkWrite?.(fromNorm);
+		this.#checkWrite?.(toNorm);
 		// Read through the overlay so an unsaved edit to the source is
 		// preserved on the move. The overlay entry (if any) takes
 		// precedence over the read-only snapshot.

@@ -2,6 +2,10 @@ import { Server } from '@hocuspocus/server';
 import { SQLite } from '@hocuspocus/extension-sqlite';
 import { createServer } from 'node:http';
 import Database from 'better-sqlite3';
+import { teamAccess } from './team-access.js';
+import { teamHandler } from './team-http.js';
+import { roomMember } from './team-room.js';
+import { createProjectTokenStore } from './project-tokens.js';
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -9,6 +13,23 @@ import Database from 'better-sqlite3';
 const PORT = parseInt(process.env.PORT ?? '1234');
 const HEALTH_PORT = parseInt(process.env.HEALTH_PORT ?? '8080');
 const DB_PATH = process.env.DB_PATH ?? 'hocuspocus.sqlite';
+let team = null;
+if (process.env.QUILL_TEAM_ORIGIN) {
+	const origin = new URL(process.env.QUILL_TEAM_ORIGIN);
+	if (
+		origin.protocol !== 'https:' ||
+		origin.origin !== process.env.QUILL_TEAM_ORIGIN ||
+		!process.env.QUILL_PROJECT_DB ||
+		!/^[\da-f]{64}$/i.test(process.env.QUILL_PROJECT_KEY ?? '')
+	)
+		throw new Error('Invalid team proxy configuration');
+	const db = new Database(process.env.QUILL_PROJECT_DB);
+	team = {
+		origin: origin.origin,
+		access: teamAccess(db),
+		vault: createProjectTokenStore(db, Buffer.from(process.env.QUILL_PROJECT_KEY, 'hex'))
+	};
+}
 const isProduction = process.env.NODE_ENV === 'production';
 // How many days a document can sit untouched before being purged from SQLite
 const STALE_DAYS = parseInt(process.env.STALE_DAYS ?? '7');
@@ -28,11 +49,14 @@ try {
 	// --- Schema migration: add updated_at column for TTL-based cleanup ---
 	// The extension-sqlite default schema is: documents(name VARCHAR, data BLOB)
 	// We add updated_at so we know when each document was last written.
+	setupDb.exec(
+		'CREATE TABLE IF NOT EXISTS documents (name TEXT NOT NULL UNIQUE, data BLOB NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)'
+	);
 	const columns = setupDb.pragma('table_info(documents)');
 	const hasUpdatedAt = columns.some((col) => col.name === 'updated_at');
 	if (columns.length > 0 && !hasUpdatedAt) {
 		setupDb.exec(`
-			ALTER TABLE documents ADD COLUMN updated_at DATETIME DEFAULT CURRENT_TIMESTAMP;
+			ALTER TABLE documents ADD COLUMN updated_at DATETIME;
 			UPDATE documents SET updated_at = CURRENT_TIMESTAMP WHERE updated_at IS NULL;
 		`);
 		console.log('[hocuspocus] Migrated: added updated_at column to documents table.');
@@ -41,6 +65,10 @@ try {
 	// Trigger: auto-update the timestamp whenever the extension writes a document.
 	// Uses name (the UNIQUE key) since the table has no id column.
 	setupDb.exec(`
+		CREATE TRIGGER IF NOT EXISTS insert_documents_timestamp AFTER INSERT ON documents
+		WHEN NEW.updated_at IS NULL BEGIN
+			UPDATE documents SET updated_at=CURRENT_TIMESTAMP WHERE name=NEW.name;
+		END;
 		CREATE TRIGGER IF NOT EXISTS update_documents_timestamp
 		AFTER UPDATE ON documents
 		FOR EACH ROW
@@ -69,31 +97,25 @@ const server = new Server({
 	maxUnauthenticatedQueueMessages: 1000,
 	maxPendingDocuments: 100,
 
-	async onAuthenticate({ token }) {
-		if (isProduction) {
-			if (!token) {
-				throw new Error('Authentication required');
-			}
-			// TODO: Validate the token against the provider API (GitHub/GitLab).
-			// For now, we require that a non-empty token is present so that
-			// unauthenticated connections are always rejected in production.
-			return {
-				user: {
-					name: 'Authenticated User',
-					id: token.slice(0, 8)
-				}
-			};
+	async onAuthenticate({ documentName, requestHeaders, connectionConfig }) {
+		if (team || isProduction || documentName.startsWith('team/')) {
+			const member = roomMember(team, documentName, requestHeaders);
+			connectionConfig.readOnly = member.role === 'reader';
+			team.access.audit(member.project, member.email, 'room.open ' + documentName, 200);
+			return { project: member.project, user: { name: member.email, id: member.email } };
 		}
-
-		// Dev mode: allow connections without a token for local testing
-		const user = { name: 'Dev User', id: 'dev-1' };
-		if (token) {
-			user.name = 'Authenticated User';
-			user.id = token.slice(0, 8);
+		return { user: { name: 'Dev User', id: 'dev-1' } };
+	},
+	async beforeHandleMessage({ documentName, requestHeaders, connection }) {
+		if (team || isProduction || documentName.startsWith('team/')) {
+			connection.readOnly = roomMember(team, documentName, requestHeaders).role === 'reader';
 		}
-		return { user };
 	},
 
+	async onChange({ context, documentName, connection }) {
+		if (team && connection && context?.project)
+			team.access.audit(context.project, context.user.email, 'room.update ' + documentName, 200);
+	},
 	async onConnect() {
 		// Event handler for new connections
 	},
@@ -165,13 +187,32 @@ cleanupTimer.unref();
 // Runs on a separate port so it never interferes with WebSocket traffic.
 // Docker healthcheck hits this internally — no need to expose externally.
 // ---------------------------------------------------------------------------
+function refreshRooms() {
+	for (const doc of server.hocuspocus.documents.values()) {
+		for (const connection of doc.getConnections()) {
+			try {
+				connection.readOnly =
+					roomMember(team, doc.name, connection.request.headers).role === 'reader';
+			} catch {
+				connection.close();
+			}
+		}
+	}
+}
+const teamApi = team && teamHandler({ ...team, onChange: refreshRooms });
+const sessionSweep = team && setInterval(refreshRooms, 1000);
+sessionSweep?.unref();
 const healthServer = createServer((req, res) => {
+	if (teamApi && req.url.startsWith('/api/team/')) {
+		void teamApi(req, res);
+		return;
+	}
 	if (req.url === '/health' && req.method === 'GET') {
 		const payload = {
 			status: 'ok',
 			env: isProduction ? 'production' : 'development',
-			connections: server.getConnectionsCount(),
-			documents: server.getDocumentsCount(),
+			connections: server.hocuspocus.getConnectionsCount(),
+			documents: server.hocuspocus.getDocumentsCount(),
 			uptime: Math.round(process.uptime()),
 			memory: process.memoryUsage(),
 			cleanup: {
@@ -206,6 +247,7 @@ async function shutdown(signal) {
 	console.log(`[hocuspocus] ${signal} received — flushing documents to SQLite...`);
 
 	clearInterval(cleanupTimer);
+	clearInterval(sessionSweep);
 
 	try {
 		await server.destroy();

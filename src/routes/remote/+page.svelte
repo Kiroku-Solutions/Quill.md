@@ -30,6 +30,7 @@
 	import TodoView from '$lib/components/TodoView.svelte';
 	import DeployProtectionCard from '$lib/components/DeployProtectionCard.svelte';
 	import FilterUrlSync from '$lib/components/FilterUrlSync.svelte';
+	import TeamMembers from '$lib/components/TeamMembers.svelte';
 	import EditToolbar from '$lib/components/EditToolbar.svelte';
 
 	const stores = getStores();
@@ -46,6 +47,9 @@
 <div class="flex h-full flex-col">
 	<FilterUrlSync />
 	<EditToolbar />
+	{#if stores.mode.teamMember?.role === 'admin'}<TeamMembers
+			project={stores.mode.teamMember.project}
+		/>{/if}
 
 	<div class="flex-1 overflow-y-auto {stores.view.view === 'graph' ? '' : 'pb-12'}">
 		{#if stores.mode.branchCreated && stores.view.view !== 'deploy'}

@@ -18,7 +18,7 @@ export async function createRoom(
 	config: CollabConfig
 ): Promise<{ provider: HocuspocusProvider; cleanup: (isDirty?: boolean) => void }> {
 	// Room name is an opaque SHA-256 hash of the seed (e.g. providerId/owner/repo/branch/issueId)
-	const roomName = await sha256Hex(roomSeed);
+	const roomName = config.teamRoom ?? (await sha256Hex(roomSeed));
 
 	const provider = new HocuspocusProvider({
 		url: config.serverUrl,
@@ -27,17 +27,20 @@ export async function createRoom(
 		token: config.token
 	});
 
-	const indexeddbProvider = new IndexeddbPersistence(`quill-md-collab-${roomName}`, ydoc);
+	const indexeddbProvider = config.teamRoom
+		? null
+		: new IndexeddbPersistence(`quill-md-collab-${roomName}`, ydoc);
 
 	// Restore offline cross-tab sync functionality that was present in y-websocket
 	// but is not natively supported by HocuspocusProvider.
-	const bc = new BroadcastChannel(`quill-md-collab-${roomName}`);
-	bc.onmessage = (event) => {
-		console.log(`[collab] BroadcastChannel received ${event.data.byteLength} bytes`);
-		Y.applyUpdate(ydoc, new Uint8Array(event.data), bc);
-	};
+	const bc = config.teamRoom ? null : new BroadcastChannel(`quill-md-collab-${roomName}`);
+	if (bc)
+		bc.onmessage = (event) => {
+			console.log(`[collab] BroadcastChannel received ${event.data.byteLength} bytes`);
+			Y.applyUpdate(ydoc, new Uint8Array(event.data), bc);
+		};
 	const onUpdate = (update: Uint8Array, origin: unknown) => {
-		if (origin !== bc) {
+		if (bc && origin !== bc) {
 			console.log(`[collab] BroadcastChannel sending ${update.byteLength} bytes`);
 			bc.postMessage(update);
 		}
@@ -69,7 +72,7 @@ export async function createRoom(
 	// you could increase this. The provider itself will keep retrying in the
 	// background, but we need a cutoff to decide when to unblock the UI.
 	const start = Date.now();
-	await indexeddbProvider.whenSynced;
+	await indexeddbProvider?.whenSynced;
 	console.log(`[collab] IndexedDB synced in ${Date.now() - start}ms`);
 
 	await waitForSync(provider, 5000);
@@ -94,12 +97,12 @@ export async function createRoom(
 			provider.destroy();
 
 			ydoc.off('update', onUpdate);
-			bc.close();
+			bc?.close();
 
 			if (!isDirty) {
-				indexeddbProvider.clearData();
+				indexeddbProvider?.clearData();
 			}
-			indexeddbProvider.destroy();
+			indexeddbProvider?.destroy();
 		}
 	};
 }

@@ -71,6 +71,7 @@ import {
 	createCollabPresenceStore,
 	type CollabPresenceStore
 } from '../collab/index.ts';
+import { sha256Hex } from '../services/integrity';
 import { canonicalForm } from '../services/serializer.ts';
 import { readPat, readSessionMeta } from './pat-storage.ts';
 
@@ -136,6 +137,7 @@ export interface EditorStore {
 }
 
 export interface EditorStoreDeps {
+	readonly activeTeam?: () => { project: string; email: string; branch: string } | null | undefined;
 	readonly issues: IssuesStore;
 	readonly config: ConfigStore;
 	readonly templates: TemplatesStore;
@@ -220,20 +222,35 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 		collabPresence = createCollabPresenceStore(awareness);
 
 		const c = deps.config.config?.collaboration;
+		const session = typeof readSessionMeta === 'function' ? readSessionMeta() : null;
+		const member = deps.activeTeam?.();
+		const project = member?.project;
 		const collabConfig = {
-			enabled: c?.enabled ?? false,
-			serverUrl: c?.server_url ?? '',
+			enabled: project ? c?.enabled !== false : (c?.enabled ?? false),
+			serverUrl: project ? 'wss://' + location.host + '/team-ws' : (c?.server_url ?? ''),
+			teamRoom:
+				project && source.sourcePath
+					? 'team/' +
+						project +
+						'/' +
+						encodeURIComponent(member.branch) +
+						'/' +
+						(await sha256Hex(canonicalForm(source.issue))) +
+						'/' +
+						source.sourcePath
+					: undefined,
 			displayName:
-				typeof localStorage !== 'undefined'
+				member?.email ??
+				(typeof localStorage !== 'undefined'
 					? localStorage.getItem('quill.md.collabName') || 'Anonymous'
-					: 'Anonymous',
-			token: readPat() ?? undefined
+					: 'Anonymous'),
+			token: project ? undefined : (readPat() ?? undefined)
 		};
 
+		if (ydoc !== doc) return;
 		if (collabConfig.enabled && collabConfig.serverUrl.trim()) {
 			connectionState = 'connecting';
 			const repoPath = source.sourcePath ?? 'local-repo';
-			const session = typeof readSessionMeta === 'function' ? readSessionMeta() : null;
 			const repoContext = session ? `${session.url}/${session.editBranch}` : 'local';
 			const roomSeed = `quill/${repoContext}/${id}/${repoPath}`;
 			try {
@@ -411,7 +428,10 @@ export function createEditorStore(deps: EditorStoreDeps): EditorStore {
 		connectionState = 'disconnected';
 		// The room key includes the repository path. Follow file moves so
 		// a later opener using the saved path joins the same room.
-		if (providerCleanup && refreshed.sourcePath !== sourcePath) {
+		if (
+			providerCleanup &&
+			(refreshed.sourcePath !== sourcePath || (deps.activeTeam?.() && !commitQueue?.lastError))
+		) {
 			await open(id);
 		} else {
 			draft = cloneLoaded(refreshed);

@@ -1,0 +1,169 @@
+import { sharedPath } from './team-paths.js';
+import { projectCredential } from './project-auth.js';
+import { TeamError, roles } from './team-access.js';
+import { withProjectGit, allowedPath } from './team-git.js';
+const prefix = '__Host-quill-';
+export function sessions(header = '') {
+	return Object.fromEntries(
+		header
+			.split(';')
+			.map((v) => v.trim().split('='))
+			.filter(([name]) => name.startsWith(prefix))
+			.map(([name, key]) => [name.slice(prefix.length), key])
+	);
+}
+async function body(req) {
+	let bytes = 0;
+	const chunks = [];
+	for await (const chunk of req) {
+		bytes += chunk.length;
+		if (bytes > 4 * 1024 * 1024) throw new TeamError(413);
+		chunks.push(chunk);
+	}
+	try {
+		const value = JSON.parse(Buffer.concat(chunks).toString());
+		if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error();
+		return value;
+	} catch {
+		throw new TeamError(400);
+	}
+}
+export function teamHandler({ origin, access, vault, sync = withProjectGit, onChange = () => {} }) {
+	return async (req, res) => {
+		let actor, project, action, commit, target;
+		const cookie = (id, value, age) =>
+			res.setHeader(
+				'Set-Cookie',
+				prefix + id + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=' + age
+			);
+		try {
+			const parts = req.url.split('/');
+			if (parts[1] !== 'api' || parts[2] !== 'team' || parts.length > 5) throw new TeamError(404);
+			const keys = sessions(req.headers.cookie);
+			let result = {};
+			if (req.method === 'GET' && req.url === '/api/team/projects') {
+				result = Object.entries(keys)
+					.map(([id, key]) => access.member(id, key))
+					.filter(Boolean);
+			} else {
+				if (req.method !== 'POST') throw new TeamError(405);
+				if (req.headers.origin !== origin) throw new TeamError(403);
+				if (req.headers['content-type']?.split(';')[0] !== 'application/json')
+					throw new TeamError(415);
+				const data = await body(req);
+				if (req.url === '/api/team/redeem') {
+					const session = access.redeem(data.key);
+					if (!session) throw new TeamError(403);
+					actor = access.member(session.project, session.secret);
+					project = session.project;
+					action = 'redeem';
+					cookie(session.project, session.secret, 7 * 86400);
+					result = { project: session.project };
+				} else {
+					[, , , project, action] = parts;
+					const key = keys[project];
+					const current = () => {
+						const member = access.member(project, key);
+						if (!member) throw new TeamError(403);
+						return member;
+					};
+					actor = current();
+					if (action === 'logout') {
+						access.logout(key);
+						cookie(project, '', 0);
+						onChange();
+					} else if (action === 'snapshot' || action === 'commit') {
+						const check = () => {
+							const member = current();
+							if (member.branch !== actor.branch) throw new TeamError(403);
+							if (action === 'commit') {
+								if (member.role === 'reader' || data.expectedBranch !== member.branch)
+									throw new TeamError(403);
+								if (
+									!Array.isArray(data.changes) ||
+									!data.changes.length ||
+									data.changes.length > 1000 ||
+									!/^([a-f0-9]{40}|[a-f0-9]{64})$/.test(data.parentSha) ||
+									typeof data.message !== 'string' ||
+									!data.message.trim() ||
+									data.message.length > 4096
+								)
+									throw new TeamError(400);
+								for (const change of data.changes) {
+									if (!change || !allowedPath(member.role, change.path, member.issueRoot))
+										throw new TeamError(403);
+									if (!(
+										change.action === 'delete' ||
+										(change.action === 'upsert' && typeof change.content === 'string')
+									))
+										throw new TeamError(400);
+								}
+							}
+							return member;
+						};
+						check();
+						const token = vault.get(actor.repository);
+						if (!token) throw new TeamError(503);
+						const credential = await projectCredential(
+							actor.repository,
+							token,
+							action === 'snapshot' ? 'read' : 'write'
+						);
+						result = await sync(
+							actor.repository,
+							credential,
+							(git) =>
+								action === 'snapshot'
+									? git.snapshot(actor.issueRoot)
+									: git.commit(data.parentSha, data.changes, data.message, actor.email, check),
+							actor.branch
+						);
+						if (action === 'snapshot') {
+							const member = check();
+							result = {
+								...result,
+								files: result.files.filter((file) => sharedPath(file.path, member.issueRoot)),
+								member
+							};
+						} else commit = result.commitSha;
+					} else {
+						if (actor.role !== 'admin') throw new TeamError(403);
+						if (action === 'members') result = access.members(project);
+						else if (action === 'invite' || action === 'member') {
+							const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
+							if (!(roles.includes(data.role) || (action === 'member' && data.role === null)))
+								throw new TeamError(400);
+							target = email + ' ' + (data.role ?? 'revoked');
+							if (action === 'invite') result = { key: access.invite(project, email, data.role) };
+							else access.change(project, email, data.role);
+							onChange();
+						} else if (action === 'credential') {
+							if (
+								typeof data.token !== 'string' ||
+								!data.token ||
+								data.token.startsWith('github-app:') ||
+								data.token.length > 4096 ||
+								/\s/.test(data.token)
+							)
+								throw new TeamError(400);
+							vault.set(actor.repository, data.token);
+						} else throw new TeamError(404);
+					}
+				}
+			}
+			if (actor)
+				access.audit(project, actor.email, target ? action + ' ' + target : action, 200, commit);
+			res.writeHead(200, {
+				'Content-Type': 'application/json',
+				'Cache-Control': 'no-store',
+				'X-Content-Type-Options': 'nosniff'
+			});
+			res.end(JSON.stringify(result));
+		} catch (err) {
+			const status = err instanceof TeamError ? err.status : 500;
+			if (actor) access.audit(project, actor.email, action, status);
+			res.writeHead(status, { 'Cache-Control': 'no-store' });
+			res.end();
+		}
+	};
+}

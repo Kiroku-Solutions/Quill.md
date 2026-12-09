@@ -15,6 +15,7 @@
  * FR-17 (edit-branch advisory).
  */
 
+import { teamSnapshot, type TeamMember } from './team.ts';
 import { detectProvider, resolveProvider } from './providers/detect.ts';
 import {
 	listProviders,
@@ -57,6 +58,7 @@ export type CacheKey = string & { readonly [CACHE_KEY_BRAND]: true };
 // ─── Public interface (unchanged from v0) ───────────────────────────────────
 
 export interface FetchOptions {
+	readonly teamProject?: string;
 	readonly url: RepoUrl;
 	readonly branch: Branch;
 	readonly pat: string;
@@ -73,6 +75,7 @@ export interface FetchOptions {
 }
 
 export interface FetchResult {
+	readonly teamMember?: TeamMember;
 	readonly url: RepoUrl;
 	readonly branch: Branch;
 	readonly sha: Sha;
@@ -150,6 +153,26 @@ export const DEFAULT_EDIT_BRANCH = 'quill-md';
  * connect; insufficient scope surfaces as `RemoteAuthError`.
  */
 export async function fetchSubtree(options: FetchOptions): Promise<FetchResult> {
+	if (options.teamProject) {
+		const { sha, files, member } = await teamSnapshot(options.teamProject);
+		const url = new URL(member.repository);
+		const provider = detectProvider(url);
+		if (!provider) throw new RemoteUnsupportedHostError(url.hostname);
+		const parsed = provider.parseUrl(url);
+		const branch = brandBranch(member.branch ?? DEFAULT_EDIT_BRANCH);
+		return {
+			url: brandRepoUrl(member.repository),
+			branch,
+			sha: brandSha(sha),
+			providerId: parsed.providerId,
+			editBranch: branch,
+			author: { name: member.email, email: member.email },
+			adapter: buildReadOnlyAdapter(files, { sha, treeSha: '' }),
+			cacheKey: makeCacheKey(member.repository, branch, sha),
+			parsed,
+			teamMember: member
+		};
+	}
 	const url = new URL(options.url);
 	const provider = options.preferredProviderId
 		? resolveProvider(url, options.preferredProviderId)

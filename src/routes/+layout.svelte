@@ -6,6 +6,7 @@
 	// finding this closes.
 	import './layout.css';
 	import favicon from '$lib/assets/favicon.svg';
+	import { readSessionMeta } from '$lib/state/pat-storage';
 	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
 	import { goto, onNavigate } from '$app/navigation';
@@ -33,6 +34,7 @@
 	import type { WritableDirectoryAdapter } from '$lib/adapters/directory-adapter';
 
 	let { children } = $props();
+	let restoringTeam = $state(Boolean(readSessionMeta()?.teamProject));
 
 	// Stores are instantiated per mount. The `modeStore` is constructed
 	// first because every data store needs an adapter provider that
@@ -82,7 +84,11 @@
 	const adapterProvider = (): WritableDirectoryAdapter | null => {
 		return mode.localAdapter ?? mode.remoteAdapter ?? null;
 	};
-	const config = createConfigStore(adapterProvider);
+	const config = createConfigStore(
+		adapterProvider,
+		undefined,
+		() => !mode.teamMember || (mode.teamMember.role === 'admin' && !mode.teamMember.issueRoot)
+	);
 	const environment = createEnvironmentStore(config);
 	const templates = createTemplatesStore(adapterProvider);
 	const issues = createIssuesStore(adapterProvider, { config, templates, environment });
@@ -90,7 +96,13 @@
 	// button bypasses the debounce in Remote Edit Mode (FR-16). The
 	// queue is a singleton on the mode store — passing it here is just
 	// an indirection, not a separate instance.
-	const editor = createEditorStore({ issues, config, templates, commitQueue: mode.commitQueue });
+	const editor = createEditorStore({
+		issues,
+		config,
+		templates,
+		commitQueue: mode.commitQueue,
+		activeTeam: () => mode.teamMember
+	});
 	const filter = createFilterStore();
 	const view = createViewStore();
 	const theme = createThemeStore();
@@ -171,7 +183,7 @@
 				if (config.config === null && !$page.url.pathname.startsWith('/wizard')) {
 					await goto(resolve('/wizard'));
 				}
-			} else if (mode.remoteAdapter) {
+			} else if (mode.remoteAdapter && !mode.teamMember) {
 				await Promise.all([config.load(), templates.load()]);
 				await issues.load();
 
@@ -183,6 +195,8 @@
 			}
 		} catch (cause) {
 			console.error('[quill-md] bootstrap failed:', cause);
+		} finally {
+			restoringTeam = false;
 		}
 	});
 
@@ -209,5 +223,5 @@
 <SEO />
 
 <AppShell mode={currentMode}>
-	{@render children()}
+	{#if !restoringTeam}{@render children()}{/if}
 </AppShell>

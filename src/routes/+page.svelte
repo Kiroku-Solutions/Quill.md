@@ -25,6 +25,7 @@
 	import { LocalFsAdapter, type HandleRecord } from '$lib/adapters';
 	import { detectProvider } from '$lib/adapters/providers/detect';
 	import { getStores } from '$lib/state';
+	import TeamProjects from '$lib/components/TeamProjects.svelte';
 	import HowItWorksStrip from '$lib/components/HowItWorksStrip.svelte';
 	import RecentFoldersList from '$lib/components/RecentFoldersList.svelte';
 
@@ -225,6 +226,8 @@
 			</div>
 		{/if}
 	{/if}
+
+	<TeamProjects />
 
 	<section
 		aria-label={t('home.chooseModeAria')}

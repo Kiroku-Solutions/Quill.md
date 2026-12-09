@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createServer } from 'node:http';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { withProjectGit } from './team-git.js';
+import Database from 'better-sqlite3';
+import { teamAccess } from './team-access.js';
+import { teamHandler } from './team-http.js';
+
+test('HTTP enforces project, role, origin and revocation on every operation', async (t) => {
+	const db = new Database(':memory:');
+	t.after(() => db.close());
+	const access = teamAccess(db);
+	const origin = 'https://quill.test';
+	const project = access.project('https://github.com/org/repo');
+	const other = access.project('https://gitlab.com/org/repo');
+	const upstream = await mkdtemp(join(tmpdir(), 'quill-http-'));
+	t.after(() => rm(upstream, { recursive: true, force: true }));
+	execFileSync('git', ['init', '--bare', '--quiet', upstream]);
+	let syncs = 0;
+	const handler = teamHandler({
+		origin,
+		access,
+		vault: { get: () => 'private-token' },
+		sync: async (_repo, _token, fn, branch) => {
+			syncs++;
+			return withProjectGit(upstream, '', fn, branch);
+		}
+	});
+	const http = createServer(handler);
+	await new Promise((r) => http.listen(0, '127.0.0.1', r));
+	t.after(() => http.close());
+	const url = 'http://127.0.0.1:' + http.address().port + '/api/team/';
+	const post = (path, body, cookie = '', site = origin) =>
+		fetch(url + path, {
+			method: 'POST',
+			headers: { cookie, origin: site, 'content-type': 'application/json' },
+			body: JSON.stringify(body)
+		});
+	const login = async (role, email) => {
+		const res = await post('redeem', { key: access.invite(project, email, role) });
+		assert.equal(res.status, 200);
+		const cookie = res.headers.get('set-cookie');
+		assert.match(cookie, /HttpOnly/);
+		return cookie.split(';')[0];
+	};
+	const reader = await login('reader', 'reader@example.org');
+	assert.equal((await post(project + '/snapshot', {}, reader, 'https://other.test')).status, 403);
+	assert.equal((await post(other + '/snapshot', {}, reader)).status, 403);
+	assert.equal((await post(project + '/commit', {}, reader)).status, 403);
+	assert.equal((await post(project + '/invite', {}, reader)).status, 403);
+	const res = await post(project + '/snapshot', {}, reader);
+	assert.equal(res.status, 200);
+	assert.ok(!(await res.text()).includes('private-token'));
+	const editor = await login('editor', 'editor@example.org');
+	const changes = [{ action: 'upsert', path: '.quill.md/config.json', content: '{}' }];
+	assert.equal(
+		(
+			await post(
+				project + '/commit',
+				{ changes, parentSha: '0'.repeat(40), message: 'save', expectedBranch: 'quill-md' },
+				editor
+			)
+		).status,
+		403
+	);
+	const admin = await login('admin', 'admin@example.org');
+	assert.equal(
+		(await post(project + '/member', { email: 'reader@example.org', role: null }, admin)).status,
+		200
+	);
+	assert.equal((await post(project + '/snapshot', {}, reader)).status, 403);
+	assert.equal(syncs, 1);
+	const issue = { action: 'upsert', path: '.quill.md/issues/open/a.md', content: 'Issue' };
+	const batch = {
+		changes: [issue],
+		parentSha: '0'.repeat(40),
+		message: 'Add issue',
+		expectedBranch: 'quill-md'
+	};
+	const saved = await post(project + '/commit', batch, editor);
+	assert.equal(saved.status, 200);
+	const { commitSha } = await saved.json();
+	const audit = db
+		.prepare("SELECT actor,commit_sha FROM team_audit WHERE action='commit' AND result=200")
+		.get();
+	assert.deepEqual(audit, { actor: 'editor@example.org', commit_sha: commitSha });
+	const snapshot = await (await post(project + '/snapshot', {}, editor)).json();
+	assert.equal(snapshot.files[0].content, 'Issue');
+	access.setScope(project, '.quill.md/envs/qa/issues', 'team/planning');
+	assert.equal((await post(project + '/commit', batch, editor)).status, 403);
+	const scoped = { ...batch, expectedBranch: 'team/planning' };
+	assert.equal((await post(project + '/commit', scoped, editor)).status, 403);
+	access.setScope(project, '.quill.md/envs/qa/issues', 'quill-md');
+	assert.deepEqual((await (await post(project + '/snapshot', {}, editor)).json()).files, []);
+});

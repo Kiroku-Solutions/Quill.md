@@ -46,6 +46,40 @@ describe('CommitQueueStore — optimistic concurrency auto-rebase & conflict res
 		vi.restoreAllMocks();
 	});
 
+	it('does not restore an old project when its in-flight commit finishes', async () => {
+		let complete!: () => void;
+		const commit = vi
+			.spyOn(provider, 'commitBatch')
+			.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						complete = () => resolve({ commitSha: 'old-finished', perFileShas: {} });
+					})
+			)
+			.mockResolvedValue({ commitSha: 'new-finished', perFileShas: {} });
+		const change = { path: '.quill.md/issues/a.md', description: 'save', content: 'one' };
+		queue.enqueue(change);
+		const previous = queue.flushNow('old');
+		queue.stop();
+		queue.start(makeSession('new-project'));
+		queue.enqueue(change);
+		complete();
+		await previous;
+		await queue.flushNow('new');
+		expect(commit.mock.calls[1]?.[0].parentSha).toBe('new-project');
+	});
+
+	it('keeps the original parent of team edits queued before a refresh', async () => {
+		const call = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValue(Response.json({ commitSha: 'next', perFileShas: {} }));
+		queue.start({ ...makeSession('old'), teamProject: 'team' });
+		queue.enqueue({ path: '.quill.md/issues/a.md', description: 'save', content: 'local' });
+		queue.setSession({ ...makeSession('new'), teamProject: 'team' });
+		await queue.flushNow('save');
+		expect(JSON.parse(String(call.mock.calls[0]?.[1]?.body)).parentSha).toBe('old');
+	});
+
 	it('auto-rebases transparently when branch tip moved on unrelated files', async () => {
 		const commitSpy = vi
 			.spyOn(provider, 'commitBatch')
