@@ -29,7 +29,9 @@
 	let email = $state('');
 	let role = $state<TeamRole>('editor');
 	let token = $state('');
+	let inviteCode = $state('');
 	let invite = $state('');
+	let copiedCode = $state(false);
 	let copied = $state(false);
 	let error = $state('');
 	let notice = $state('');
@@ -116,11 +118,16 @@
 		busy = true;
 		error = '';
 		notice = '';
-		if (action !== 'members') invite = '';
+		if (action !== 'members') {
+			inviteCode = '';
+			invite = '';
+		}
+		copiedCode = false;
 		copied = false;
 		try {
 			if (action === 'invite') {
 				const result = await teamRequest<{ key: string }>(project + '/invite', data);
+				inviteCode = result.key;
 				invite = location.origin + '/#team-invite=' + result.key;
 				email = '';
 			} else if (action !== 'members') {
@@ -144,14 +151,21 @@
 		else if (activeTab === 'members' && members.length === 0) void manage('members');
 	}
 
-	async function copyInviteLink() {
-		if (!invite || typeof navigator === 'undefined' || !navigator.clipboard) return;
+	async function copyText(value: string, kind: 'code' | 'link') {
+		if (!value || typeof navigator === 'undefined' || !navigator.clipboard) return;
 		try {
-			await navigator.clipboard.writeText(invite);
-			copied = true;
-			setTimeout(() => {
-				copied = false;
-			}, 2000);
+			await navigator.clipboard.writeText(value);
+			if (kind === 'code') {
+				copiedCode = true;
+				setTimeout(() => {
+					copiedCode = false;
+				}, 2000);
+			} else {
+				copied = true;
+				setTimeout(() => {
+					copied = false;
+				}, 2000);
+			}
 		} catch {
 			// Clipboard API blocked — readonly input remains selectable
 		}
@@ -250,33 +264,69 @@
 				</form>
 
 				{#if invite}
-					<div class="rounded-lg border border-primary/40 bg-primary/5 p-3.5">
-						<label for="team-generated-invite" class="block text-xs font-medium text-foreground">
-							{t('team.link')}
-						</label>
-						<div class="mt-2 flex items-center gap-2">
-							<input
-								id="team-generated-invite"
-								class="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 font-mono text-xs text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
-								readonly
-								value={invite}
-								onfocus={(e) => e.currentTarget.select()}
-							/>
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								class="h-9 shrink-0 cursor-pointer gap-1.5 !rounded-md"
-								onclick={copyInviteLink}
+					<div class="flex flex-col gap-3.5 rounded-lg border border-primary/40 bg-primary/5 p-4">
+						<div>
+							<label for="team-generated-code" class="block text-xs font-medium text-foreground">
+								{t('team.inviteCodeLabel')}
+							</label>
+							<div class="mt-1.5 flex items-center gap-2">
+								<input
+									id="team-generated-code"
+									class="h-10 min-w-0 flex-1 rounded-md border border-border bg-background px-3 font-mono text-sm font-semibold tracking-wider text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+									readonly
+									value={inviteCode}
+									onfocus={(e) => e.currentTarget.select()}
+									data-testid="team-generated-code"
+								/>
+								<Button
+									type="button"
+									variant="primary"
+									size="sm"
+									class="h-10 shrink-0 cursor-pointer gap-1.5 !rounded-md"
+									onclick={() => copyText(inviteCode, 'code')}
+								>
+									{#if copiedCode}
+										<Check class="h-3.5 w-3.5" aria-hidden="true" />
+										<span>{t('team.copied')}</span>
+									{:else}
+										<Copy class="h-3.5 w-3.5" aria-hidden="true" />
+										<span>{t('team.copyCode')}</span>
+									{/if}
+								</Button>
+							</div>
+						</div>
+
+						<div class="border-t border-border/60 pt-3">
+							<label
+								for="team-generated-invite"
+								class="block text-xs font-medium text-muted-foreground"
 							>
-								{#if copied}
-									<Check class="h-3.5 w-3.5 text-success" aria-hidden="true" />
-									<span>{t('team.copied')}</span>
-								{:else}
-									<Copy class="h-3.5 w-3.5" aria-hidden="true" />
-									<span>{t('team.copyLink')}</span>
-								{/if}
-							</Button>
+								{t('team.link')}
+							</label>
+							<div class="mt-1.5 flex items-center gap-2">
+								<input
+									id="team-generated-invite"
+									class="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 font-mono text-xs text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+									readonly
+									value={invite}
+									onfocus={(e) => e.currentTarget.select()}
+								/>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									class="h-9 shrink-0 cursor-pointer gap-1.5 !rounded-md"
+									onclick={() => copyText(invite, 'link')}
+								>
+									{#if copied}
+										<Check class="h-3.5 w-3.5 text-success" aria-hidden="true" />
+										<span>{t('team.copied')}</span>
+									{:else}
+										<Copy class="h-3.5 w-3.5" aria-hidden="true" />
+										<span>{t('team.copyLink')}</span>
+									{/if}
+								</Button>
+							</div>
 						</div>
 					</div>
 				{/if}

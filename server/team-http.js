@@ -45,6 +45,24 @@ export function teamHandler({
 	sync = withProjectGit,
 	onChange = () => {}
 }) {
+	// Sliding-window rate limit for `/api/team/redeem` (20 attempts per 60s per client IP).
+	const redeemAttempts = new Map();
+	function checkRedeemRateLimit(req) {
+		const ip = String(
+			req.headers['cf-connecting-ip'] ??
+				req.headers['x-forwarded-for'] ??
+				req.socket?.remoteAddress ??
+				'unknown'
+		)
+			.split(',')[0]
+			.trim();
+		const now = Date.now();
+		const recent = (redeemAttempts.get(ip) ?? []).filter((ts) => now - ts < 60000);
+		if (recent.length >= 20) throw new TeamError(429);
+		recent.push(now);
+		redeemAttempts.set(ip, recent);
+		if (redeemAttempts.size > 2000) redeemAttempts.clear();
+	}
 	return async (req, res) => {
 		let actor, project, action, commit, target;
 		const reqOrigin = req.headers.origin;
@@ -130,6 +148,7 @@ export function teamHandler({
 					cookie(session.project, session.secret, 7 * 86400);
 					result = { project: session.project };
 				} else if (req.url === '/api/team/redeem') {
+					checkRedeemRateLimit(req);
 					const session = access.redeem(data.key);
 					if (!session) throw new TeamError(403);
 					actor = access.member(session.project, session.secret);

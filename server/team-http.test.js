@@ -189,4 +189,16 @@ test('POST /api/team/connect provisions new projects, enforces setupSecret, and 
 	assert.equal(list.length, 1);
 	assert.equal(list[0].role, 'admin');
 	assert.equal(list[0].repository, payload.repository);
+
+	// Rate limit kicks in after 20 redeem attempts per minute
+	let lastStatus = 0;
+	for (let i = 0; i < 21; i++) {
+		const r = await fetch(url + 'redeem', {
+			method: 'POST',
+			headers: { origin, 'content-type': 'application/json' },
+			body: JSON.stringify({ key: '0000-00000-00000-00000-00000-00000' })
+		});
+		lastStatus = r.status;
+	}
+	assert.equal(lastStatus, 429);
 });

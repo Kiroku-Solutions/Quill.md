@@ -53,7 +53,9 @@ export async function teamRequest<T>(path: string, data?: unknown): Promise<T> {
 						? 'team.denied'
 						: response.status === 409
 							? 'team.conflict'
-							: 'team.failed'
+							: response.status === 429
+								? 'team.rateLimited'
+								: 'team.failed'
 				)
 			),
 			{ status: response.status }

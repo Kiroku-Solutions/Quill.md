@@ -36,7 +36,7 @@ export const es: Translations = {
 		connectEmailPlaceholder: 'tu@empresa.com',
 		projectsSubtitle: 'Abre un repositorio compartido sin pedir PAT o conecta uno nuevo.',
 		projectsEmpty:
-			'Aún no tienes repositorios compartidos. Conecta uno o abre un enlace de invitación.',
+			'Aún no tienes repositorios compartidos. Conecta uno, ingresa un código de acceso o abre un enlace de invitación.',
 		projectsSearch: 'Filtrar repositorios por nombre, rama o rol…',
 		projectsNoMatch: 'Ningún repositorio conectado coincide con el filtro.',
 		inviteBannerTitle: 'Tienes una invitación pendiente a un proyecto',
@@ -48,7 +48,16 @@ export const es: Translations = {
 		copied: 'Copiado',
 		inviteHeading: 'Invitar a un miembro',
 		inviteSubtitle:
-			'Genera un enlace privado de un solo uso. Tu equipo no necesita acceso a GitHub ni GitLab.',
+			'Genera un código de acceso y enlace privado de un solo uso. Tu equipo no necesita acceso a GitHub ni GitLab.',
+		inviteCodeLabel: 'Código de acceso (un solo uso, caduca en 24 horas)',
+		copyCode: 'Copiar código',
+		redeemButton: 'Usar código de acceso',
+		redeemTitle: 'Unirse con un código de acceso',
+		redeemBody:
+			'Pega el código de un solo uso del proyecto (o el enlace de invitación) que te compartió tu administrador.',
+		redeemInputLabel: 'Código de acceso o enlace de invitación',
+		redeemPlaceholder: '8C62-7K4M9-P2XR8-TN3V6-W5YBC-4Z2HQ',
+		rateLimited: 'Demasiados intentos. Espera un minuto y vuelve a intentarlo.',
 		membersHeading: 'Miembros activos',
 		membersEmpty: 'No hay miembros registrados.',
 		activityHeading: 'Registro de actividad',

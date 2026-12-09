@@ -3,8 +3,50 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 const day = 86400000;
 export const roles = ['reader', 'editor', 'admin'];
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const secret = () => randomBytes(32).toString('base64url');
 const digest = (value) => createHash('sha256').update(value).digest('hex');
+
+/**
+ * Generate a 125-bit cryptographic invite code prefixed with the 4-char project
+ * identifier, formatted in unambiguous Crockford Base32 groups:
+ * `<PROJ4>-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`.
+ */
+export function generateInviteCode(projectId) {
+	const bytes = randomBytes(16);
+	let bits = 0;
+	let value = 0;
+	let raw = '';
+	for (const byte of bytes) {
+		value = (value << 8) | byte;
+		bits += 8;
+		while (bits >= 5 && raw.length < 25) {
+			bits -= 5;
+			raw += CROCKFORD[(value >>> bits) & 31];
+		}
+	}
+	const prefix = String(projectId).replace(/-/g, '').slice(0, 4).toUpperCase();
+	return `${prefix}-${raw.slice(0, 5)}-${raw.slice(5, 10)}-${raw.slice(10, 15)}-${raw.slice(15, 20)}-${raw.slice(20, 25)}`;
+}
+
+/**
+ * Normalize an invite key (grouped Crockford code, full `#team-invite=...` URL,
+ * or legacy 43-char base64url token) into its canonical hashed representation.
+ */
+export function normalizeInviteKey(input) {
+	if (typeof input !== 'string') return null;
+	let trimmed = input.trim();
+	const hashIdx = trimmed.indexOf('#team-invite=');
+	if (hashIdx >= 0) trimmed = trimmed.slice(hashIdx + '#team-invite='.length).trim();
+	if (/^[A-Za-z0-9_-]{43}$/.test(trimmed)) return trimmed;
+	const cleaned = trimmed
+		.toUpperCase()
+		.replace(/[\s-]+/g, '')
+		.replace(/O/g, '0')
+		.replace(/[IL]/g, '1');
+	if (/^[0-9A-F]{4}[0-9A-HJKMNP-TV-Z]{25}$/.test(cleaned)) return cleaned;
+	return null;
+}
 export class TeamError extends Error {
 	constructor(status) {
 		super('Team request failed');
@@ -40,10 +82,11 @@ export function teamAccess(db, now = Date.now) {
 			throw new TeamError(400);
 	}
 	function issue(kind, project, email, ttl) {
-		const key = secret();
+		const key = kind === 'invite' ? generateInviteCode(project) : secret();
+		const canonical = kind === 'invite' ? normalizeInviteKey(key) : key;
 		db.prepare('DELETE FROM team_keys WHERE expires<=?').run(now());
 		db.prepare('INSERT INTO team_keys VALUES (?,?,?,?,?)').run(
-			digest(key),
+			digest(canonical),
 			kind,
 			project,
 			email,
@@ -94,12 +137,13 @@ export function teamAccess(db, now = Date.now) {
 		return issue('invite', project, email, day);
 	});
 	const redeem = db.transaction((key) => {
-		if (typeof key !== 'string' || key.length !== 43) return null;
+		const canonical = normalizeInviteKey(key);
+		if (!canonical) return null;
 		const row = db
 			.prepare(
 				"DELETE FROM team_keys WHERE kind='invite' AND hash=? AND expires>? RETURNING project,email"
 			)
-			.get(digest(key), now());
+			.get(digest(canonical), now());
 		return row
 			? { project: row.project, secret: issue('session', row.project, row.email, 7 * day) }
 			: null;

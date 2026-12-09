@@ -11,8 +11,13 @@ test('single-use invitations and revocable sessions are scoped to the project', 
 	const a = access.project('https://github.com/org/a');
 	const b = access.project('https://gitlab.com/org/b');
 	const invite = access.invite(a, 'one@example.com', 'editor');
+	assert.match(invite, /^[0-9A-F]{4}(?:-[0-9A-HJKMNP-TV-Z]{5}){5}$/);
+	assert.equal(invite.slice(0, 4), a.slice(0, 4).toUpperCase());
 	assert.throws(() => access.invite(a, 'one@example.com', 'admin'), { status: 409 });
-	const session = access.redeem(invite);
+	// Tolerates lowercase, spaces instead of dashes, and full `#team-invite=` URLs
+	const session = access.redeem(
+		'https://quill.example.org/#team-invite=' + invite.toLowerCase().replaceAll('-', ' ')
+	);
 	assert.equal(session.project, a);
 	assert.equal(access.redeem(invite), null);
 	assert.equal(access.member(b, session.secret), null);

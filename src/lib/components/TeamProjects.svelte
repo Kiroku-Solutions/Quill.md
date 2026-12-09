@@ -9,6 +9,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Search from '@lucide/svelte/icons/search';
 	import Lock from '@lucide/svelte/icons/lock';
+	import KeyRound from '@lucide/svelte/icons/key-round';
 	import X from '@lucide/svelte/icons/x';
 	import { Alert, Badge, Button, Card, Input, Modal } from '$lib/ui';
 	import { t } from '$lib/ui/strings';
@@ -21,6 +22,8 @@
 	let proxyAvailable = $state(false);
 	let setupKeyRequired = $state(false);
 	let invitation = $state('');
+	let redeemOpen = $state(false);
+	let codeInput = $state('');
 	let searchQuery = $state('');
 	let connectModalOpen = $state(false);
 	let repoInput = $state('');
@@ -95,16 +98,20 @@
 		await goto(!stores.config.config ? resolve('/wizard') : resolve('/remote'));
 	}
 
-	async function enter(member?: TeamMember) {
+	async function enter(member?: TeamMember, rawKey?: string) {
 		if (busy) return;
+		const key = (rawKey ?? invitation).trim();
+		if (!member && !key) return;
 		busy = true;
 		openingId = member?.project ?? null;
 		error = '';
 		try {
 			if (member) await open(member);
 			else {
-				const { project } = await teamRequest<{ project: string }>('redeem', { key: invitation });
+				const { project } = await teamRequest<{ project: string }>('redeem', { key });
 				invitation = '';
+				codeInput = '';
+				redeemOpen = false;
 				const res = await teamProjects();
 				projects = res.projects;
 				const invited = projects.find((item) => item.project === project);
@@ -117,6 +124,11 @@
 			busy = false;
 			openingId = null;
 		}
+	}
+
+	function toggleRedeem() {
+		redeemOpen = !redeemOpen;
+		error = '';
 	}
 
 	function openConnectModal() {
@@ -193,16 +205,28 @@
 			</div>
 
 			{#if proxyAvailable}
-				<Button
-					variant="outline"
-					size="sm"
-					class="min-h-10 shrink-0 cursor-pointer gap-1.5 !rounded-md"
-					onclick={openConnectModal}
-					data-testid="team-connect-open"
-				>
-					<Plus class="h-4 w-4" aria-hidden="true" />
-					<span>{t('team.connectButton')}</span>
-				</Button>
+				<div class="flex flex-wrap items-center gap-2">
+					<Button
+						variant="outline"
+						size="sm"
+						class="min-h-10 shrink-0 cursor-pointer gap-1.5 !rounded-md"
+						onclick={toggleRedeem}
+						data-testid="team-redeem-toggle"
+					>
+						<KeyRound class="h-4 w-4" aria-hidden="true" />
+						<span>{t('team.redeemButton')}</span>
+					</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						class="min-h-10 shrink-0 cursor-pointer gap-1.5 !rounded-md"
+						onclick={openConnectModal}
+						data-testid="team-connect-open"
+					>
+						<Plus class="h-4 w-4" aria-hidden="true" />
+						<span>{t('team.connectButton')}</span>
+					</Button>
+				</div>
 			{/if}
 		</div>
 
@@ -230,6 +254,66 @@
 					{t('team.accept')}
 				</Button>
 			</div>
+		{/if}
+
+		<!-- Manual access code entry -->
+		{#if redeemOpen && !invitation}
+			<form
+				class="flex flex-col gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4"
+				onsubmit={(e) => {
+					e.preventDefault();
+					void enter(undefined, codeInput);
+				}}
+				data-testid="team-redeem-form"
+			>
+				<div class="flex items-start justify-between gap-3">
+					<div class="flex items-start gap-3">
+						<div class="rounded-lg bg-primary/15 p-2 text-primary">
+							<KeyRound class="h-4 w-4" aria-hidden="true" />
+						</div>
+						<div class="min-w-0">
+							<p class="text-sm font-semibold text-foreground">{t('team.redeemTitle')}</p>
+							<p class="mt-0.5 text-xs text-muted-foreground">{t('team.redeemBody')}</p>
+						</div>
+					</div>
+					<button
+						type="button"
+						aria-label={t('common.close')}
+						onclick={() => (redeemOpen = false)}
+						class="cursor-pointer rounded-md p-1 text-muted-foreground transition-colors duration-200 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+					>
+						<X class="h-4 w-4" aria-hidden="true" />
+					</button>
+				</div>
+				<div class="flex flex-col gap-2 sm:flex-row sm:items-end">
+					<div class="flex flex-1 flex-col gap-1">
+						<label for="team-redeem-code" class="text-xs font-medium text-foreground">
+							{t('team.redeemInputLabel')}
+						</label>
+						<Input
+							id="team-redeem-code"
+							type="text"
+							autocomplete="off"
+							spellcheck={false}
+							bind:value={codeInput}
+							placeholder={t('team.redeemPlaceholder')}
+							required
+							disabled={busy}
+							class="!h-10 !rounded-md font-mono tracking-wider"
+						/>
+					</div>
+					<Button
+						type="submit"
+						variant="primary"
+						size="sm"
+						loading={busy}
+						class="h-10 shrink-0 cursor-pointer !rounded-md"
+						data-testid="team-redeem-submit"
+					>
+						{t('team.accept')}
+					</Button>
+				</div>
+			</form>
 		{/if}
 
 		<!-- Multi-repo filter when 4+ repos connected -->
@@ -308,7 +392,7 @@
 					{t('team.projectsNoMatch')}
 				</p>
 			{/if}
-		{:else if proxyAvailable && !invitation}
+		{:else if proxyAvailable && !invitation && !redeemOpen}
 			<p
 				class="rounded-lg border border-dashed border-border bg-background/60 p-4 text-sm text-muted-foreground"
 			>
