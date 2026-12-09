@@ -67,17 +67,6 @@
 		'JetBrains Mono', 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	--font-display: 'Inter', ui-sans-serif, system-ui, sans-serif;
 
-	/* ── Spacing ── */
-	--spacing-xxs: 4px;
-	--spacing-xs: 8px;
-	--spacing-sm: 12px;
-	--spacing-base: 16px;
-	--spacing-md: 20px;
-	--spacing-lg: 24px;
-	--spacing-xl: 32px;
-	--spacing-xxl: 48px;
-	--spacing-section: 96px;
-
 	/* ── Radius ── */
 	--radius-xs: 4px;
 	--radius-sm: 8px;

@@ -73,7 +73,7 @@
 
 <dialog
 	bind:this={dialogEl}
-	class="fixed inset-0 m-auto max-h-[85vh] w-11/12 overflow-y-auto rounded-2xl border border-border bg-background p-8 text-foreground transition-all backdrop:bg-black/50 focus-visible:outline-none {extraClass}"
+	class="fixed inset-0 m-auto max-h-[85vh] w-11/12 overflow-y-auto rounded-2xl border border-border bg-background p-5 text-foreground shadow-2xl transition-all backdrop:bg-black/60 backdrop:backdrop-blur-xs focus-visible:outline-none sm:p-6 {extraClass}"
 	onclose={onNativeClose}
 	onclick={onBackdropClick}
 	aria-modal="true"

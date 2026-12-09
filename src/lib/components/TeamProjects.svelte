@@ -261,8 +261,8 @@
 							onclick={() => enter(member)}
 							class="group flex min-w-0 cursor-pointer flex-col gap-3 rounded-xl border border-border bg-background p-4 text-left transition-colors duration-200 hover:border-primary/50 hover:bg-muted/25 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
 						>
-							<div class="flex items-start justify-between gap-2">
-								<div class="min-w-0">
+							<div class="flex items-start justify-between gap-3">
+								<div class="min-w-0 flex-1">
 									<div class="flex items-center gap-1.5 text-xs text-muted-foreground">
 										<span class="font-medium">{info.host}</span>
 										<span aria-hidden="true">/</span>
@@ -272,9 +272,11 @@
 										{info.name}
 									</p>
 								</div>
-								<Badge variant={roleBadgeVariant(member.role)} size="sm">
-									{t('team.' + member.role)}
-								</Badge>
+								<span class="shrink-0">
+									<Badge variant={roleBadgeVariant(member.role)} size="sm">
+										{t('team.' + member.role)}
+									</Badge>
+								</span>
 							</div>
 
 							<div
