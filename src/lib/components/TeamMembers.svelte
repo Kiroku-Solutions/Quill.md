@@ -9,6 +9,7 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Search from '@lucide/svelte/icons/search';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import Laptop from '@lucide/svelte/icons/laptop';
 	import { Alert, Badge, Button, Card, Input, Tabs } from '$lib/ui';
 	import { t } from '$lib/ui/strings';
 	import {
@@ -23,11 +24,12 @@
 	type TabId = 'members' | 'activity' | 'credential';
 
 	let activeTab = $state<TabId>('members');
-	let members = $state<Pick<TeamMember, 'email' | 'role'>[]>([]);
+	let members = $state<Pick<TeamMember, 'email' | 'role' | 'allowMultiDevice'>[]>([]);
 	let auditEntries = $state<TeamAuditEntry[]>([]);
 	let activityQuery = $state('');
 	let email = $state('');
 	let role = $state<TeamRole>('editor');
+	let allowMultiDevice = $state(false);
 	let token = $state('');
 	let inviteCode = $state('');
 	let invite = $state('');
@@ -74,7 +76,9 @@
 		if (
 			action.startsWith('invite') ||
 			action.startsWith('member') ||
-			action.startsWith('credential')
+			action.startsWith('credential') ||
+			action.startsWith('link-device') ||
+			action.startsWith('device.')
 		)
 			return 'warning';
 		return 'ghost';
@@ -130,6 +134,7 @@
 				inviteCode = result.key;
 				invite = location.origin + '/#team-invite=' + result.key;
 				email = '';
+				allowMultiDevice = false;
 			} else if (action !== 'members') {
 				await teamRequest(project + '/' + action, data);
 				notice = t('team.saved');
@@ -217,50 +222,73 @@
 					</div>
 				</div>
 				<form
-					class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end"
+					class="flex flex-col gap-3"
 					onsubmit={(e) => {
 						e.preventDefault();
-						void manage('invite', { email, role });
+						void manage('invite', { email, role, allowMultiDevice });
 					}}
 				>
-					<div class="flex flex-col gap-1">
-						<label for="team-invite-email" class="text-xs font-medium text-foreground">
-							{t('team.email')}
-						</label>
-						<Input
-							id="team-invite-email"
-							bind:value={email}
-							type="email"
-							placeholder={t('team.connectEmailPlaceholder')}
-							required
-							disabled={busy}
-							class="!h-10 !rounded-md"
-						/>
-					</div>
-					<div class="flex flex-col gap-1">
-						<label for="team-invite-role" class="text-xs font-medium text-foreground">
-							{t('team.role')}
-						</label>
-						<select
-							id="team-invite-role"
-							bind:value={role}
-							disabled={busy}
-							class="h-10 cursor-pointer rounded-md border border-border bg-background px-3 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+					<div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+						<div class="flex flex-col gap-1">
+							<label for="team-invite-email" class="text-xs font-medium text-foreground">
+								{t('team.email')}
+							</label>
+							<Input
+								id="team-invite-email"
+								bind:value={email}
+								type="email"
+								placeholder={t('team.connectEmailPlaceholder')}
+								required
+								disabled={busy}
+								class="!h-10 !rounded-md"
+							/>
+						</div>
+						<div class="flex flex-col gap-1">
+							<label for="team-invite-role" class="text-xs font-medium text-foreground">
+								{t('team.role')}
+							</label>
+							<select
+								id="team-invite-role"
+								bind:value={role}
+								disabled={busy}
+								class="h-10 cursor-pointer rounded-md border border-border bg-background px-3 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+							>
+								{#each roles as choice (choice)}
+									<option value={choice}>{t('team.' + choice)}</option>
+								{/each}
+							</select>
+						</div>
+						<Button
+							type="submit"
+							variant="primary"
+							size="sm"
+							loading={busy}
+							class="h-10 cursor-pointer !rounded-md"
 						>
-							{#each roles as choice (choice)}
-								<option value={choice}>{t('team.' + choice)}</option>
-							{/each}
-						</select>
+							{t('team.invite')}
+						</Button>
 					</div>
-					<Button
-						type="submit"
-						variant="primary"
-						size="sm"
-						loading={busy}
-						class="h-10 cursor-pointer !rounded-md"
+
+					<label
+						for="team-invite-multidevice"
+						class="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/80 bg-background/60 px-3 py-2.5 transition-colors duration-200 hover:border-primary/40"
 					>
-						{t('team.invite')}
-					</Button>
+						<input
+							id="team-invite-multidevice"
+							type="checkbox"
+							bind:checked={allowMultiDevice}
+							disabled={busy}
+							class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-border accent-primary"
+						/>
+						<span class="min-w-0">
+							<span class="block text-xs font-medium text-foreground">
+								{t('team.allowMultiDevice')}
+							</span>
+							<span class="mt-0.5 block text-xs text-muted-foreground">
+								{t('team.allowMultiDeviceHint')}
+							</span>
+						</span>
+					</label>
 				</form>
 
 				{#if invite}
@@ -355,7 +383,30 @@
 									</span>
 									<span class="truncate text-sm font-medium text-foreground">{member.email}</span>
 								</div>
-								<div class="flex items-center gap-2">
+								<div class="flex flex-wrap items-center gap-2">
+									<button
+										type="button"
+										disabled={busy}
+										aria-pressed={Boolean(member.allowMultiDevice)}
+										aria-label={t('team.multiDeviceToggleAria') + ' ' + member.email}
+										title={t('team.allowMultiDeviceHint')}
+										onclick={() =>
+											manage('member', {
+												email: member.email,
+												role: member.role,
+												allowMultiDevice: !member.allowMultiDevice
+											})}
+										class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 {member.allowMultiDevice
+											? 'border-primary/40 bg-primary/10 text-primary hover:bg-primary/15'
+											: 'border-border bg-background text-muted-foreground hover:border-border hover:text-foreground'}"
+									>
+										<Laptop class="h-3.5 w-3.5" aria-hidden="true" />
+										<span>
+											{member.allowMultiDevice
+												? t('team.multiDeviceBadge')
+												: t('team.multiDeviceSingle')}
+										</span>
+									</button>
 									<select
 										class="h-9 cursor-pointer rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
 										aria-label={t('team.role') + ' ' + member.email}

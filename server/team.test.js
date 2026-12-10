@@ -35,3 +35,44 @@ test('single-use invitations and revocable sessions are scoped to the project', 
 	now += 8 * 86400000;
 	assert.equal(access.member(b, admin.secret), null);
 });
+
+test('multi-device linking is admin-gated, short-lived, single-use, and cascades on revoke', (t) => {
+	const db = new Database(':memory:');
+	t.after(() => db.close());
+	let now = 5000;
+	const access = teamAccess(db, () => now);
+	const p = access.project('https://github.com/org/multi');
+	const invite = access.invite(p, 'dev@example.com', 'editor', false);
+	const pc = access.redeem(invite);
+	assert.equal(access.member(p, pc.secret).allowMultiDevice, false);
+	assert.throws(() => access.linkDevice(p, 'dev@example.com'), { status: 403 });
+
+	// Admin grants multi-device permission
+	access.change(p, 'dev@example.com', 'editor', true);
+	assert.equal(access.member(p, pc.secret).allowMultiDevice, true);
+
+	// Expired device code (> 10 minutes) is rejected
+	const staleCode = access.linkDevice(p, 'dev@example.com');
+	now += 11 * 60 * 1000;
+	assert.equal(access.redeem(staleCode), null);
+
+	// Fresh device code links a second session (laptop) while PC remains active
+	const freshCode = access.linkDevice(p, 'dev@example.com');
+	const laptop = access.redeem(freshCode);
+	assert.equal(laptop.project, p);
+	assert.equal(laptop.kind, 'device');
+	assert.equal(access.redeem(freshCode), null); // single-use
+	assert.equal(access.member(p, pc.secret).email, 'dev@example.com');
+	assert.equal(access.member(p, laptop.secret).email, 'dev@example.com');
+
+	// Turning off multi-device invalidates any pending device code
+	const pendingCode = access.linkDevice(p, 'dev@example.com');
+	access.change(p, 'dev@example.com', 'editor', false);
+	assert.equal(access.redeem(pendingCode), null);
+	assert.throws(() => access.linkDevice(p, 'dev@example.com'), { status: 403 });
+
+	// Revoking the member invalidates BOTH PC and laptop sessions at once
+	access.change(p, 'dev@example.com', null);
+	assert.equal(access.member(p, pc.secret), null);
+	assert.equal(access.member(p, laptop.secret), null);
+});

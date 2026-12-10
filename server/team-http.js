@@ -153,7 +153,7 @@ export function teamHandler({
 					if (!session) throw new TeamError(403);
 					actor = access.member(session.project, session.secret);
 					project = session.project;
-					action = 'redeem';
+					action = session.kind === 'device' ? 'device.redeem' : 'redeem';
 					cookie(session.project, session.secret, 7 * 86400);
 					result = { project: session.project };
 				} else {
@@ -169,6 +169,8 @@ export function teamHandler({
 						access.logout(key);
 						cookie(project, '', 0);
 						onChange();
+					} else if (action === 'link-device') {
+						result = { key: access.linkDevice(project, actor.email), expiresInSeconds: 600 };
 					} else if (action === 'snapshot' || action === 'commit') {
 						const check = () => {
 							const member = current();
@@ -231,9 +233,17 @@ export function teamHandler({
 							const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
 							if (!(roles.includes(data.role) || (action === 'member' && data.role === null)))
 								throw new TeamError(400);
-							target = email + ' ' + (data.role ?? 'revoked');
-							if (action === 'invite') result = { key: access.invite(project, email, data.role) };
-							else access.change(project, email, data.role);
+							if (data.allowMultiDevice !== undefined && typeof data.allowMultiDevice !== 'boolean')
+								throw new TeamError(400);
+							const multiFlag =
+								typeof data.allowMultiDevice === 'boolean'
+									? ` multi-device:${data.allowMultiDevice ? 'on' : 'off'}`
+									: '';
+							target =
+								email + ' ' + (data.role ?? 'revoked') + (data.role === null ? '' : multiFlag);
+							if (action === 'invite')
+								result = { key: access.invite(project, email, data.role, data.allowMultiDevice) };
+							else access.change(project, email, data.role, data.allowMultiDevice);
 							onChange();
 						} else if (action === 'credential') {
 							if (

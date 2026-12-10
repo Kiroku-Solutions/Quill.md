@@ -8,6 +8,7 @@ export interface TeamMember {
 	repository: string;
 	role: TeamRole;
 	email: string;
+	allowMultiDevice?: boolean;
 }
 export interface TeamSnapshot {
 	sha: string;

@@ -2,6 +2,7 @@ import { validRoot, validBranch } from './team-paths.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 const day = 86400000;
+const deviceCodeTtl = 10 * 60 * 1000;
 export const roles = ['reader', 'editor', 'admin'];
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const secret = () => randomBytes(32).toString('base64url');
@@ -59,12 +60,14 @@ export function teamAccess(db, now = Date.now) {
 	db.pragma('foreign_keys = ON');
 	db.exec(`CREATE TABLE IF NOT EXISTS team_projects (id TEXT PRIMARY KEY, repository TEXT UNIQUE NOT NULL);
  CREATE TABLE IF NOT EXISTS team_scope (project TEXT PRIMARY KEY REFERENCES team_projects(id), root TEXT NOT NULL, branch TEXT NOT NULL DEFAULT 'quill-md');
- CREATE TABLE IF NOT EXISTS team_members (project TEXT REFERENCES team_projects(id), email TEXT, role TEXT NOT NULL, PRIMARY KEY(project,email));
+ CREATE TABLE IF NOT EXISTS team_members (project TEXT REFERENCES team_projects(id), email TEXT, role TEXT NOT NULL, allow_multi_device INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(project,email));
  CREATE TABLE IF NOT EXISTS team_keys (hash TEXT PRIMARY KEY, kind TEXT, project TEXT, email TEXT, expires INTEGER,
  FOREIGN KEY(project,email) REFERENCES team_members(project,email) ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS team_audit (time INTEGER, project TEXT, actor TEXT, action TEXT, result INTEGER, commit_sha TEXT);`);
 	if (!db.pragma('table_info(team_scope)').some((col) => col.name === 'branch'))
 		db.exec("ALTER TABLE team_scope ADD COLUMN branch TEXT NOT NULL DEFAULT 'quill-md'");
+	if (!db.pragma('table_info(team_members)').some((col) => col.name === 'allow_multi_device'))
+		db.exec('ALTER TABLE team_members ADD COLUMN allow_multi_device INTEGER NOT NULL DEFAULT 0');
 	function project(repository) {
 		if (
 			!/^https:\/\/(?:github\.com|gitlab\.com)\/[\w-][\w.-]*\/[\w-][\w.-]*$/.test(repository) ||
@@ -84,8 +87,9 @@ export function teamAccess(db, now = Date.now) {
 			throw new TeamError(400);
 	}
 	function issue(kind, project, email, ttl) {
-		const key = kind === 'invite' ? generateInviteCode(project) : secret();
-		const canonical = kind === 'invite' ? normalizeInviteKey(key) : key;
+		const isCode = kind === 'invite' || kind === 'device';
+		const key = isCode ? generateInviteCode(project) : secret();
+		const canonical = isCode ? normalizeInviteKey(key) : key;
 		db.prepare('DELETE FROM team_keys WHERE expires<=?').run(now());
 		db.prepare('INSERT INTO team_keys VALUES (?,?,?,?,?)').run(
 			digest(canonical),
@@ -96,9 +100,11 @@ export function teamAccess(db, now = Date.now) {
 		);
 		return key;
 	}
-	function change(project, email, role) {
+	function change(project, email, role, allowMultiDevice) {
 		const old = db
-			.prepare('SELECT role FROM team_members WHERE project=? AND email=?')
+			.prepare(
+				'SELECT role, allow_multi_device AS allowMultiDevice FROM team_members WHERE project=? AND email=?'
+			)
 			.get(project, email);
 		if (!old) throw new TeamError(404);
 		if (
@@ -113,53 +119,98 @@ export function teamAccess(db, now = Date.now) {
 			db.prepare('DELETE FROM team_members WHERE project=? AND email=?').run(project, email);
 		else {
 			validate(email, role);
+			const nextMulti =
+				typeof allowMultiDevice === 'boolean' ? (allowMultiDevice ? 1 : 0) : old.allowMultiDevice;
 			if (old.role !== role)
-				db.prepare("DELETE FROM team_keys WHERE project=? AND email=? AND kind='invite'").run(
+				db.prepare(
+					"DELETE FROM team_keys WHERE project=? AND email=? AND kind IN ('invite','device')"
+				).run(project, email);
+			else if (!nextMulti)
+				db.prepare("DELETE FROM team_keys WHERE project=? AND email=? AND kind='device'").run(
 					project,
 					email
 				);
-			db.prepare('UPDATE team_members SET role=? WHERE project=? AND email=?').run(
-				role,
+			db.prepare(
+				'UPDATE team_members SET role=?, allow_multi_device=? WHERE project=? AND email=?'
+			).run(role, nextMulti, project, email);
+		}
+	}
+	const invite = db.transaction((project, email, role, allowMultiDevice) => {
+		validate(email, role);
+		const existing = db
+			.prepare(
+				'SELECT role, allow_multi_device AS allowMultiDevice FROM team_members WHERE project=? AND email=?'
+			)
+			.get(project, email);
+		if (existing && existing.role !== role) throw new TeamError(409);
+		if (!existing) {
+			db.prepare(
+				'INSERT INTO team_members (project, email, role, allow_multi_device) VALUES (?,?,?,?)'
+			).run(project, email, role, allowMultiDevice ? 1 : 0);
+		} else if (typeof allowMultiDevice === 'boolean') {
+			const nextMulti = allowMultiDevice ? 1 : 0;
+			db.prepare('UPDATE team_members SET allow_multi_device=? WHERE project=? AND email=?').run(
+				nextMulti,
 				project,
 				email
 			);
+			if (!nextMulti)
+				db.prepare("DELETE FROM team_keys WHERE project=? AND email=? AND kind='device'").run(
+					project,
+					email
+				);
 		}
-	}
-	const invite = db.transaction((project, email, role) => {
-		validate(email, role);
-		const existing = db
-			.prepare('SELECT role FROM team_members WHERE project=? AND email=?')
-			.get(project, email);
-		if (existing && existing.role !== role) throw new TeamError(409);
-		if (!existing) db.prepare('INSERT INTO team_members VALUES (?,?,?)').run(project, email, role);
 		db.prepare("DELETE FROM team_keys WHERE kind='invite' AND project=? AND email=?").run(
 			project,
 			email
 		);
 		return issue('invite', project, email, day);
 	});
+	const linkDevice = db.transaction((project, email) => {
+		const row = db
+			.prepare(
+				'SELECT allow_multi_device AS allowMultiDevice FROM team_members WHERE project=? AND email=?'
+			)
+			.get(project, email);
+		if (!row || !row.allowMultiDevice) throw new TeamError(403);
+		db.prepare("DELETE FROM team_keys WHERE kind='device' AND project=? AND email=?").run(
+			project,
+			email
+		);
+		return issue('device', project, email, deviceCodeTtl);
+	});
 	const redeem = db.transaction((key) => {
 		const canonical = normalizeInviteKey(key);
 		if (!canonical) return null;
 		const row = db
 			.prepare(
-				"DELETE FROM team_keys WHERE kind='invite' AND hash=? AND expires>? RETURNING project,email"
+				"DELETE FROM team_keys WHERE kind IN ('invite','device') AND hash=? AND expires>? RETURNING project,email,kind"
 			)
 			.get(digest(canonical), now());
-		return row
-			? { project: row.project, secret: issue('session', row.project, row.email, 7 * day) }
-			: null;
+		if (!row) return null;
+		if (row.kind === 'device') {
+			const perm = db
+				.prepare(
+					'SELECT allow_multi_device AS allowMultiDevice FROM team_members WHERE project=? AND email=?'
+				)
+				.get(row.project, row.email);
+			if (!perm || !perm.allowMultiDevice) return null;
+		}
+		return {
+			project: row.project,
+			kind: row.kind,
+			secret: issue('session', row.project, row.email, 7 * day)
+		};
 	});
 	function member(project, key) {
 		if (typeof key !== 'string' || key.length !== 43) return null;
-		return (
-			db
-				.prepare(
-					`SELECT m.project,m.email,m.role,p.repository,NULLIF(s.root,'') AS issueRoot, COALESCE(s.branch,'quill-md') AS branch FROM team_keys k JOIN team_members m USING(project,email)
+		const row = db
+			.prepare(
+				`SELECT m.project,m.email,m.role,m.allow_multi_device AS allowMultiDevice,p.repository,NULLIF(s.root,'') AS issueRoot, COALESCE(s.branch,'quill-md') AS branch FROM team_keys k JOIN team_members m USING(project,email)
    JOIN team_projects p ON p.id=m.project LEFT JOIN team_scope s ON s.project=m.project WHERE k.kind='session' AND k.hash=? AND k.project=? AND k.expires>?`
-				)
-				.get(digest(key), project, now()) ?? null
-		);
+			)
+			.get(digest(key), project, now());
+		return row ? { ...row, allowMultiDevice: Boolean(row.allowMultiDevice) } : null;
 	}
 	function exists(repository) {
 		return Boolean(
@@ -184,7 +235,9 @@ export function teamAccess(db, now = Date.now) {
 			root ?? '',
 			branch
 		);
-		db.prepare('INSERT INTO team_members VALUES (?,?,?)').run(id, email, 'admin');
+		db.prepare(
+			'INSERT INTO team_members (project, email, role, allow_multi_device) VALUES (?,?,?,1)'
+		).run(id, email, 'admin');
 		return { project: id, secret: issue('session', id, email, 7 * day) };
 	});
 	return {
@@ -200,11 +253,17 @@ export function teamAccess(db, now = Date.now) {
 			);
 		},
 		invite,
+		linkDevice,
 		redeem,
 		member,
 		change: db.transaction(change),
 		members: (project) =>
-			db.prepare('SELECT email,role FROM team_members WHERE project=? ORDER BY email').all(project),
+			db
+				.prepare(
+					'SELECT email, role, allow_multi_device AS allowMultiDevice FROM team_members WHERE project=? ORDER BY email'
+				)
+				.all(project)
+				.map((row) => ({ ...row, allowMultiDevice: Boolean(row.allowMultiDevice) })),
 		logout: (key) =>
 			db.prepare("DELETE FROM team_keys WHERE kind='session' AND hash=?").run(digest(key)),
 		audit: (project, actor, action, result, sha = null) =>

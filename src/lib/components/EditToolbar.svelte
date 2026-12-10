@@ -27,6 +27,7 @@
 	import GitBranch from '@lucide/svelte/icons/git-branch';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import LogOut from '@lucide/svelte/icons/log-out';
+	import Laptop from '@lucide/svelte/icons/laptop';
 	import UploadCloud from '@lucide/svelte/icons/upload-cloud';
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import Download from '@lucide/svelte/icons/download';
@@ -34,6 +35,7 @@
 	import NewIssueModal from './NewIssueModal.svelte';
 	import EmptyTrashModal from './EmptyTrashModal.svelte';
 	import ConflictResolutionModal from './ConflictResolutionModal.svelte';
+	import LinkDeviceModal from './LinkDeviceModal.svelte';
 	import WorkspaceHeader from './WorkspaceHeader.svelte';
 	import { getStores } from '$lib/state';
 	import { matchesIssueViewFilter } from '$lib/services/issue-view-filter';
@@ -59,6 +61,7 @@
 	let newIssueOpen = $state(false);
 	let emptyTrashOpen = $state(false);
 	let conflictModalOpen = $state(false);
+	let linkDeviceOpen = $state(false);
 	let resolvingConflict = $state(false);
 	let refreshing = $state(false);
 	let importing = $state(false);
@@ -494,6 +497,18 @@
 
 {#snippet signOutAction()}
 	{#if isRemote}
+		{#if stores.mode.teamMember?.allowMultiDevice}
+			<Button
+				variant="ghost"
+				size="sm"
+				class="cursor-pointer"
+				onclick={() => (linkDeviceOpen = true)}
+				data-testid="toolbar-link-device"
+			>
+				<Laptop class="mr-1 h-4 w-4" aria-hidden="true" />
+				{t('team.linkDeviceButton')}
+			</Button>
+		{/if}
 		<Button variant="ghost" size="sm" onclick={signOut} data-testid="toolbar-signout">
 			<LogOut class="mr-1 h-4 w-4" aria-hidden="true" />
 			{t('editToolbar.signOut')}
@@ -528,6 +543,14 @@
 	onresolveall={handleResolveAllConflicts}
 	onclose={() => (conflictModalOpen = false)}
 />
+
+{#if stores.mode.teamMember?.allowMultiDevice}
+	<LinkDeviceModal
+		bind:open={linkDeviceOpen}
+		member={stores.mode.teamMember}
+		onclose={() => (linkDeviceOpen = false)}
+	/>
+{/if}
 
 {#if !isRemote}
 	<EmptyTrashModal

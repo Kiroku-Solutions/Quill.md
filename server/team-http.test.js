@@ -188,7 +188,57 @@ test('POST /api/team/connect provisions new projects, enforces setupSecret, and 
 	const list = await (await fetch(url + 'projects', { headers: { origin, cookie } })).json();
 	assert.equal(list.length, 1);
 	assert.equal(list[0].role, 'admin');
+	assert.equal(list[0].allowMultiDevice, true);
 	assert.equal(list[0].repository, payload.repository);
+
+	const projectId = list[0].project;
+	const postAs = (path, bodyData, c) =>
+		fetch(url + path, {
+			method: 'POST',
+			headers: { origin, 'content-type': 'application/json', ...(c ? { cookie: c } : {}) },
+			body: JSON.stringify(bodyData)
+		});
+
+	// Admin invites an editor WITHOUT multi-device -> link-device must be 403
+	const invNoMulti = await (
+		await postAs(
+			projectId + '/invite',
+			{ email: 'dev@example.org', role: 'editor', allowMultiDevice: false },
+			cookie
+		)
+	).json();
+	const devPcRes = await postAs('redeem', { key: invNoMulti.key });
+	const devPcCookie = devPcRes.headers.get('set-cookie').split(';')[0];
+	assert.equal((await postAs(projectId + '/link-device', {}, devPcCookie)).status, 403);
+
+	// Admin enables multi-device -> dev links laptop -> both active & audited under dev@example.org
+	assert.equal(
+		(
+			await postAs(
+				projectId + '/member',
+				{ email: 'dev@example.org', role: 'editor', allowMultiDevice: true },
+				cookie
+			)
+		).status,
+		200
+	);
+	const linkRes = await postAs(projectId + '/link-device', {}, devPcCookie);
+	assert.equal(linkRes.status, 200);
+	const { key: devCode, expiresInSeconds } = await linkRes.json();
+	assert.equal(expiresInSeconds, 600);
+	const devLaptopRes = await postAs('redeem', { key: devCode });
+	assert.equal(devLaptopRes.status, 200);
+	const devLaptopCookie = devLaptopRes.headers.get('set-cookie').split(';')[0];
+	const laptopProjects = await (
+		await fetch(url + 'projects', { headers: { origin, cookie: devLaptopCookie } })
+	).json();
+	assert.equal(laptopProjects[0].email, 'dev@example.org');
+	assert.equal(laptopProjects[0].role, 'editor');
+	const auditEntries = await (await postAs(projectId + '/audit', { limit: 30 }, cookie)).json();
+	assert.ok(auditEntries.some((e) => e.actor === 'dev@example.org' && e.action === 'link-device'));
+	assert.ok(
+		auditEntries.some((e) => e.actor === 'dev@example.org' && e.action === 'device.redeem')
+	);
 
 	// Rate limit kicks in after 20 redeem attempts per minute
 	let lastStatus = 0;
