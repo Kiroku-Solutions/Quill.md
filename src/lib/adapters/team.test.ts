@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { teamQueueProvider, teamRequest, teamWsUrl } from './team';
+import { formatAccessCodeInput, teamQueueProvider, teamRequest, teamWsUrl } from './team';
 it('sends only Quill changes and expected head to the same-origin team endpoint', async () => {
 	const request = vi
 		.spyOn(globalThis, 'fetch')
@@ -41,4 +41,20 @@ it('uses VITE_TEAM_PROXY_URL with credentials include and wss:// when configured
 		request.mockRestore();
 		vi.unstubAllEnvs();
 	}
+});
+
+it('auto-formats access codes regardless of spaces, missing or unicode dashes, casing, or full URLs', () => {
+	const expected = '8C62-7K4M9-P2XR8-TN3V6-W5YBC-4Z2HQ';
+	expect(formatAccessCodeInput('8c627k4m9p2xr8tn3v6w5ybc4z2hq')).toBe(expected);
+	expect(formatAccessCodeInput('  8c62 7k4m9\t p2xr8\n tn3v6  w5ybc 4z2hq ')).toBe(expected);
+	expect(formatAccessCodeInput('8C62—7K4M9–P2XR8−TN3V6-W5YBC-4Z2HQ')).toBe(expected);
+	expect(
+		formatAccessCodeInput(
+			'https://quillmd.kirokusolutions.com/#team-invite=8c62 7k4m9 p2xr8 tn3v6 w5ybc 4z2hq&x=1'
+		)
+	).toBe(expected);
+	expect(formatAccessCodeInput('oc62-ilk4m')).toBe('0C62-11K4M');
+	const legacy = 'A'.repeat(43);
+	expect(formatAccessCodeInput(legacy)).toBe(legacy);
+	expect(formatAccessCodeInput('https://quill.example/#team-invite=' + legacy)).toBe(legacy);
 });

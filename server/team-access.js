@@ -37,11 +37,13 @@ export function normalizeInviteKey(input) {
 	if (typeof input !== 'string') return null;
 	let trimmed = input.trim();
 	const hashIdx = trimmed.indexOf('#team-invite=');
-	if (hashIdx >= 0) trimmed = trimmed.slice(hashIdx + '#team-invite='.length).trim();
+	if (hashIdx >= 0) {
+		trimmed = (trimmed.slice(hashIdx + '#team-invite='.length).split('&')[0] ?? '').trim();
+	}
 	if (/^[A-Za-z0-9_-]{43}$/.test(trimmed)) return trimmed;
 	const cleaned = trimmed
 		.toUpperCase()
-		.replace(/[\s-]+/g, '')
+		.replace(/[\s\-\u2010-\u2015\u2212]+/g, '')
 		.replace(/O/g, '0')
 		.replace(/[IL]/g, '1');
 	if (/^[0-9A-F]{4}[0-9A-HJKMNP-TV-Z]{25}$/.test(cleaned)) return cleaned;

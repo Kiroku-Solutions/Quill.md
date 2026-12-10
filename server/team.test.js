@@ -14,9 +14,10 @@ test('single-use invitations and revocable sessions are scoped to the project', 
 	assert.match(invite, /^[0-9A-F]{4}(?:-[0-9A-HJKMNP-TV-Z]{5}){5}$/);
 	assert.equal(invite.slice(0, 4), a.slice(0, 4).toUpperCase());
 	assert.throws(() => access.invite(a, 'one@example.com', 'admin'), { status: 409 });
-	// Tolerates lowercase, spaces instead of dashes, and full `#team-invite=` URLs
+	// Tolerates lowercase, spaces/unicode dashes instead of ASCII hyphens, and full `#team-invite=` URLs
 	const session = access.redeem(
-		'https://quill.example.org/#team-invite=' + invite.toLowerCase().replaceAll('-', ' ')
+		'https://quill.example.org/#team-invite=' +
+			invite.toLowerCase().replace('-', '—').replaceAll('-', ' ')
 	);
 	assert.equal(session.project, a);
 	assert.equal(access.redeem(invite), null);

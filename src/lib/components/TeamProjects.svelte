@@ -13,7 +13,13 @@
 	import X from '@lucide/svelte/icons/x';
 	import { Alert, Badge, Button, Card, Input, Modal } from '$lib/ui';
 	import { t } from '$lib/ui/strings';
-	import { teamProjects, teamRequest, type TeamMember, type TeamRole } from '$lib/adapters/team';
+	import {
+		formatAccessCodeInput,
+		teamProjects,
+		teamRequest,
+		type TeamMember,
+		type TeamRole
+	} from '$lib/adapters/team';
 	import { brandRepoUrl, brandBranch } from '$lib/adapters/remote';
 	import { getStores } from '$lib/state';
 
@@ -100,7 +106,7 @@
 
 	async function enter(member?: TeamMember, rawKey?: string) {
 		if (busy) return;
-		const key = (rawKey ?? invitation).trim();
+		const key = formatAccessCodeInput(rawKey ?? invitation);
 		if (!member && !key) return;
 		busy = true;
 		openingId = member?.project ?? null;
@@ -296,6 +302,11 @@
 							autocomplete="off"
 							spellcheck={false}
 							bind:value={codeInput}
+							oninput={(e) => {
+								const formatted = formatAccessCodeInput(e.currentTarget.value);
+								codeInput = formatted;
+								if (e.currentTarget.value !== formatted) e.currentTarget.value = formatted;
+							}}
 							placeholder={t('team.redeemPlaceholder')}
 							required
 							disabled={busy}

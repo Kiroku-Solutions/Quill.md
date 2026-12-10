@@ -21,6 +21,46 @@ export interface TeamAuditEntry {
 	result: number;
 	commitSha: string | null;
 }
+const INVITE_MARKER = '#team-invite=';
+const CODE_GROUPS = [4, 5, 5, 5, 5, 5] as const;
+
+/**
+ * Normalize and auto-format a team access code in real time:
+ * strips spaces and dashes (including Unicode dashes), uppercases, maps O->0 and I/L->1,
+ * extracts the key from full `#team-invite=...` URLs, preserves legacy 43-char tokens,
+ * and formats Crockford Base32 codes into `XXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`.
+ */
+export function formatAccessCodeInput(raw: string): string {
+	const trimmed = raw.trim();
+	if (!trimmed) return '';
+
+	const markerIdx = trimmed.indexOf(INVITE_MARKER);
+	const extracted =
+		markerIdx >= 0
+			? (trimmed.slice(markerIdx + INVITE_MARKER.length).split('&')[0] ?? '').trim()
+			: trimmed;
+
+	if (/^https?:\/\//i.test(extracted)) return trimmed;
+	if (/^[A-Za-z0-9_-]{43}$/.test(extracted)) return extracted;
+
+	const cleaned = extracted
+		.toUpperCase()
+		.replace(/[\s\-\u2010-\u2015\u2212]+/g, '')
+		.replace(/O/g, '0')
+		.replace(/[IL]/g, '1')
+		.replace(/[^0-9A-HJKMNP-TV-Z]/g, '')
+		.slice(0, 29);
+
+	const parts: string[] = [];
+	let offset = 0;
+	for (const size of CODE_GROUPS) {
+		if (offset >= cleaned.length) break;
+		parts.push(cleaned.slice(offset, offset + size));
+		offset += size;
+	}
+	return parts.join('-');
+}
+
 export function teamProxyOrigin(): string {
 	return (import.meta.env?.VITE_TEAM_PROXY_URL ?? '').trim().replace(/\/+$/, '');
 }
