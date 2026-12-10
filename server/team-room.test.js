@@ -14,8 +14,22 @@ test('rooms use the live project role, exact origin, scoped cookie and issue pat
 	const email = 'member@example.org';
 	const { secret } = access.redeem(access.invite(a, email, 'editor'));
 	const headers = new Headers({ origin, cookie: '__Host-quill-' + a + '=' + secret });
+	const nodeHeaders = { origin, cookie: '__Host-quill-' + a + '=' + secret };
 	const room = 'team/' + a + '/quill-md/' + 'a'.repeat(64) + '/.quill.md/issues/open/a.md';
 	assert.equal(roomMember(team, room, headers).role, 'editor');
+	assert.equal(roomMember(team, room, nodeHeaders).role, 'editor');
+	const probe = roomMember(team, 'team/' + a + '/__probe__', nodeHeaders);
+	assert.equal(probe.role, 'reader');
+	assert.equal(probe.isProbe, true);
+	assert.throws(() => roomMember(team, 'team/' + b + '/__probe__', nodeHeaders), { status: 403 });
+	assert.throws(
+		() =>
+			roomMember(team, 'team/' + a + '/__probe__', {
+				origin: 'https://elsewhere.test',
+				cookie: nodeHeaders.cookie
+			}),
+		{ status: 403 }
+	);
 	assert.throws(() => roomMember(team, room.replace(a, b), headers), { status: 403 });
 	assert.throws(() => roomMember(team, room.replace('issues/open/a.md', 'config.json'), headers), {
 		status: 403

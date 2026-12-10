@@ -99,7 +99,8 @@ export function normalizeCollabUrl(raw: string): NormalizedUrlResult {
 export async function testCollabConnection(
 	rawUrl: string,
 	token?: string,
-	timeoutMs = 5000
+	timeoutMs = 5000,
+	roomName = PROBE_ROOM
 ): Promise<CollabProbeResult> {
 	const norm = normalizeCollabUrl(rawUrl);
 	if (!norm.ok) {
@@ -148,7 +149,7 @@ export async function testCollabConnection(
 		try {
 			provider = new HocuspocusProvider({
 				url,
-				name: PROBE_ROOM,
+				name: roomName,
 				document: doc,
 				token: token || undefined
 			});

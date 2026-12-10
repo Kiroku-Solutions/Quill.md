@@ -270,6 +270,9 @@ export const en = {
 		trashEmptyLabel: 'Empty Trash',
 		defaultFilename: 'quill-export',
 		pushNow: (params: Params) => `Push now (${params.n})`,
+		home: 'Quill.md Home',
+		homeTooltip: 'Go to Quill.md home without ending your session',
+		sessionMenuAria: 'Session options',
 		signOut: 'Sign out',
 		lastFetchedAria: (params: Params) => `Last fetched ${params.label}`,
 		lastFetched: (params: Params) => `Last fetched: ${params.label}`,
@@ -426,6 +429,10 @@ export const en = {
 			`Connected and synced with ${params.url} (${params.ms} ms).`,
 		collabTestAuthFailed: (params: Params) =>
 			`Server reachable (${params.ms} ms), but authentication failed (${params.reason}). Production servers require a valid PAT (Remote Mode).`,
+		collabTestTeamAuthFailed: (params: Params) =>
+			`Proxy reachable (${params.ms} ms), but your team session was rejected (${params.reason}). Reload or re-enter your project access code.`,
+		collabTeamProxyHint: (params: Params) =>
+			`Managed by Team Proxy (${params.url}). Authentication uses your active team session automatically — no PAT required.`,
 		collabTestUnreachable: (params: Params) =>
 			`Could not connect to ${params.url} (${params.reason}). Check that the server is running and TLS/WSS is valid.`,
 		templatesHeading: 'Categories (Templates)',

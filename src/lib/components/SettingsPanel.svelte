@@ -7,6 +7,8 @@
 	field is `readonly`; the writer is a follow-up.
 -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { getStores } from '$lib/state';
 	import { readPat } from '$lib/state/pat-storage';
 	import { Alert, Badge, Button, Card, IconButton, Tooltip, Checkbox, Input } from '$lib/ui';
@@ -19,10 +21,12 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import Layers from '@lucide/svelte/icons/layers';
+	import LogOut from '@lucide/svelte/icons/log-out';
 	import Save from '@lucide/svelte/icons/save';
 	import Wifi from '@lucide/svelte/icons/wifi';
 	import X from '@lucide/svelte/icons/x';
 	import { TRASH_DIRECTORY } from '$lib/adapters';
+	import { teamWsUrl } from '$lib/adapters/team';
 	import { normalizeCollabUrl, testCollabConnection } from '$lib/collab/probe';
 	import type { Theme } from '$lib/state/theme.svelte';
 	import EmptyTrashModal from './EmptyTrashModal.svelte';
@@ -49,6 +53,8 @@
 
 	const localAdapter = $derived(stores.mode.localAdapter);
 	const canClearCache = $derived(stores.mode.mode === 'remote');
+	const teamMember = $derived(stores.mode.teamMember);
+	const proxyWsUrl = $derived(teamMember ? teamWsUrl() : '');
 
 	let trashCount = $state(0);
 	let emptyTrashOpen = $state(false);
@@ -102,8 +108,8 @@
 	$effect(() => {
 		if (open && !collabInitDone && stores.config.config) {
 			const c = stores.config.config.collaboration;
-			const enabled = c?.enabled ?? false;
-			const serverUrl = c?.server_url ?? '';
+			const enabled = teamMember ? c?.enabled !== false : (c?.enabled ?? false);
+			const serverUrl = teamMember ? c?.server_url?.trim() || proxyWsUrl : (c?.server_url ?? '');
 			const displayName = localStorage.getItem('quill.md.collabName') ?? '';
 			collabEnabled = enabled;
 			collabServerUrl = serverUrl;
@@ -124,6 +130,9 @@
 
 		collabSaveStatus = null;
 		let normalizedUrl = collabServerUrl.trim();
+		if (teamMember && collabEnabled && !normalizedUrl) {
+			normalizedUrl = proxyWsUrl;
+		}
 
 		if (collabEnabled) {
 			const norm = normalizeCollabUrl(normalizedUrl);
@@ -195,7 +204,8 @@
 		if (collabTesting) return;
 		collabTestStatus = null;
 
-		const norm = normalizeCollabUrl(collabServerUrl);
+		const rawTarget = teamMember ? proxyWsUrl : collabServerUrl;
+		const norm = normalizeCollabUrl(rawTarget);
 		if (!norm.ok) {
 			collabTestStatus = {
 				kind: 'error',
@@ -205,10 +215,17 @@
 			return;
 		}
 
-		collabServerUrl = norm.url;
+		if (!teamMember) collabServerUrl = norm.url;
 		collabTesting = true;
 		try {
-			const result = await testCollabConnection(norm.url, readPat() ?? undefined);
+			const result = teamMember
+				? await testCollabConnection(
+						norm.url,
+						undefined,
+						5000,
+						`team/${teamMember.project}/__probe__`
+					)
+				: await testCollabConnection(norm.url, readPat() ?? undefined);
 			if (result.status === 'connected') {
 				collabTestStatus = {
 					kind: 'success',
@@ -220,10 +237,13 @@
 			} else if (result.status === 'auth_failed') {
 				collabTestStatus = {
 					kind: 'warning',
-					message: t('settings.collabTestAuthFailed', {
-						ms: result.latencyMs,
-						reason: result.reason
-					})
+					message: t(
+						teamMember ? 'settings.collabTestTeamAuthFailed' : 'settings.collabTestAuthFailed',
+						{
+							ms: result.latencyMs,
+							reason: result.reason
+						}
+					)
 				};
 			} else {
 				collabTestStatus = {
@@ -237,6 +257,13 @@
 		} finally {
 			collabTesting = false;
 		}
+	}
+
+	async function onSignOut(): Promise<void> {
+		await stores.mode.signOut();
+		stores.editor.close();
+		stores.ui.closeSettings();
+		await goto(resolve('/'));
 	}
 
 	$effect(() => {
@@ -426,7 +453,9 @@
 								/>
 							</div>
 							<p class="text-[11px] leading-relaxed text-muted-foreground opacity-80">
-								{t('settings.collabAdvisoryText')}
+								{teamMember
+									? t('settings.collabTeamProxyHint', { url: proxyWsUrl })
+									: t('settings.collabAdvisoryText')}
 							</p>
 						</div>
 					{/if}
@@ -451,7 +480,7 @@
 								variant="secondary"
 								size="sm"
 								loading={collabTesting}
-								disabled={!collabServerUrl.trim() || collabTesting}
+								disabled={(!teamMember && !collabServerUrl.trim()) || collabTesting}
 								onclick={onTestCollabConnection}
 								data-testid="settings-collab-test"
 							>
@@ -629,6 +658,18 @@
 							<span>{t('settings.emptyTrash', { n: trashCount })}</span>
 						</Button>
 					</Tooltip>
+					{#if canClearCache}
+						<Button
+							variant="ghost"
+							size="sm"
+							class="cursor-pointer text-error hover:bg-error/10 hover:text-error"
+							onclick={onSignOut}
+							data-testid="settings-signout"
+						>
+							<LogOut class="h-4 w-4" aria-hidden="true" />
+							<span>{t('editToolbar.signOut')}</span>
+						</Button>
+					{/if}
 				</div>
 				{#if clearCacheStatus}
 					<div

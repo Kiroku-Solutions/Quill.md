@@ -28,6 +28,8 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Laptop from '@lucide/svelte/icons/laptop';
+	import Home from '@lucide/svelte/icons/home';
+	import MoreHorizontal from '@lucide/svelte/icons/more-horizontal';
 	import UploadCloud from '@lucide/svelte/icons/upload-cloud';
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import Download from '@lucide/svelte/icons/download';
@@ -62,6 +64,7 @@
 	let emptyTrashOpen = $state(false);
 	let conflictModalOpen = $state(false);
 	let linkDeviceOpen = $state(false);
+	let sessionMenuOpen = $state(false);
 	let resolvingConflict = $state(false);
 	let refreshing = $state(false);
 	let importing = $state(false);
@@ -231,7 +234,14 @@
 		}
 	}
 
+	async function goHome(): Promise<void> {
+		sessionMenuOpen = false;
+		stores.editor.close();
+		await goto(resolve('/'));
+	}
+
 	async function signOut(): Promise<void> {
+		sessionMenuOpen = false;
 		try {
 			await stores.mode.signOut();
 			stores.editor.close();
@@ -497,6 +507,18 @@
 
 {#snippet signOutAction()}
 	{#if isRemote}
+		<Tooltip text={t('editToolbar.homeTooltip')} position="bottom">
+			<Button
+				variant="ghost"
+				size="sm"
+				class="cursor-pointer"
+				onclick={goHome}
+				data-testid="toolbar-home"
+			>
+				<Home class="mr-1 h-4 w-4" aria-hidden="true" />
+				{t('editToolbar.home')}
+			</Button>
+		</Tooltip>
 		{#if stores.mode.teamMember?.allowMultiDevice}
 			<Button
 				variant="ghost"
@@ -509,10 +531,46 @@
 				{t('team.linkDeviceButton')}
 			</Button>
 		{/if}
-		<Button variant="ghost" size="sm" onclick={signOut} data-testid="toolbar-signout">
-			<LogOut class="mr-1 h-4 w-4" aria-hidden="true" />
-			{t('editToolbar.signOut')}
-		</Button>
+		<div class="relative">
+			<Button
+				variant="ghost"
+				size="sm"
+				class="cursor-pointer px-2"
+				aria-label={t('editToolbar.sessionMenuAria')}
+				aria-expanded={sessionMenuOpen}
+				onclick={() => (sessionMenuOpen = !sessionMenuOpen)}
+				data-testid="toolbar-session-menu"
+			>
+				<MoreHorizontal class="h-4 w-4" aria-hidden="true" />
+			</Button>
+			{#if sessionMenuOpen}
+				<!-- svelte-ignore a11y_click_events_have_key_events -->
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div class="fixed inset-0 z-30" onclick={() => (sessionMenuOpen = false)}></div>
+				<div
+					class="absolute right-0 z-40 mt-1.5 min-w-48 rounded-lg border border-border bg-surface p-1.5 shadow-lg"
+					role="menu"
+				>
+					{#if stores.mode.teamMember?.email}
+						<p
+							class="truncate border-b border-border/70 px-2.5 py-1.5 text-xs text-muted-foreground"
+						>
+							{stores.mode.teamMember.email}
+						</p>
+					{/if}
+					<button
+						type="button"
+						role="menuitem"
+						onclick={signOut}
+						data-testid="toolbar-signout"
+						class="mt-1 flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-error transition-colors duration-200 hover:bg-error/10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+					>
+						<LogOut class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+						<span>{t('editToolbar.signOut')}</span>
+					</button>
+				</div>
+			{/if}
+		</div>
 	{/if}
 {/snippet}
 

@@ -270,6 +270,9 @@ export const es: Translations = {
 		trashAria: (params: Params) =>
 			`La papelera contiene ${params.n} archivo${params.n === 1 ? '' : 's'}. Clic para vaciar.`,
 		pushNow: (params: Params) => `Publicar ahora (${params.n})`,
+		home: 'Inicio Quill.md',
+		homeTooltip: 'Volver al inicio de Quill.md sin cerrar tu sesión',
+		sessionMenuAria: 'Opciones de sesión',
 		signOut: 'Cerrar sesión',
 		lastFetchedAria: (params: Params) => `Última actualización ${params.label}`,
 		lastFetched: (params: Params) => `Última sincronización: ${params.label}`,
@@ -435,6 +438,10 @@ export const es: Translations = {
 			`Conectado y sincronizado con ${params.url} (${params.ms} ms).`,
 		collabTestAuthFailed: (params: Params) =>
 			`Servidor accesible (${params.ms} ms), pero rechazó la autenticación (${params.reason}). En producción requiere un PAT válido (Modo Remoto).`,
+		collabTestTeamAuthFailed: (params: Params) =>
+			`Proxy accesible (${params.ms} ms), pero rechazó tu sesión de equipo (${params.reason}). Recarga o vuelve a ingresar tu código de acceso.`,
+		collabTeamProxyHint: (params: Params) =>
+			`Gestionado por el Proxy del equipo (${params.url}). La autenticación usa tu sesión de equipo automáticamente — no requiere PAT.`,
 		collabTestUnreachable: (params: Params) =>
 			`No se pudo conectar con ${params.url} (${params.reason}). Verifica que el servidor esté activo y con TLS/WSS válido.`,
 		templatesHeading: 'Categorías (Plantillas)',

@@ -102,7 +102,9 @@ const server = new Server({
 		if (team || isProduction || documentName.startsWith('team/')) {
 			const member = roomMember(team, documentName, requestHeaders);
 			connectionConfig.readOnly = member.role === 'reader';
-			team.access.audit(member.project, member.email, 'room.open ' + documentName, 200);
+			if (!member.isProbe) {
+				team.access.audit(member.project, member.email, 'room.open ' + documentName, 200);
+			}
 			return { project: member.project, user: { name: member.email, id: member.email } };
 		}
 		return { user: { name: 'Dev User', id: 'dev-1' } };
@@ -114,7 +116,7 @@ const server = new Server({
 	},
 
 	async onChange({ context, documentName, connection }) {
-		if (team && connection && context?.project)
+		if (team && connection && context?.project && !documentName.endsWith('/__probe__'))
 			team.access.audit(context.project, context.user.id, 'room.update ' + documentName, 200);
 	},
 	async onConnect() {

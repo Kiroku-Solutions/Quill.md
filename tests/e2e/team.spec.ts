@@ -58,6 +58,7 @@ test('opens a team invitation, manages readers, restores the board and signs out
 	expect(await page.evaluate(() => sessionStorage.getItem('quill-md.remote-pat'))).toBeNull();
 	await page.reload();
 	await expect(page.getByText('Project access', { exact: true })).toBeVisible();
+	await page.getByTestId('toolbar-session-menu').filter({ visible: true }).click();
 	await page.getByTestId('toolbar-signout').filter({ visible: true }).click();
 	await expect(page).toHaveURL(/\/$/);
 	expect(signedIn).toBe(false);
