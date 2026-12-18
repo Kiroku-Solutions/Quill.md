@@ -10,9 +10,11 @@
 	import Search from '@lucide/svelte/icons/search';
 	import Lock from '@lucide/svelte/icons/lock';
 	import KeyRound from '@lucide/svelte/icons/key-round';
+	import Mail from '@lucide/svelte/icons/mail';
 	import X from '@lucide/svelte/icons/x';
 	import { Alert, Badge, Button, Card, Input, Modal } from '$lib/ui';
 	import { t } from '$lib/ui/strings';
+	import { i18n } from '$lib/ui/i18n/store.svelte';
 	import {
 		formatAccessCodeInput,
 		teamProjects,
@@ -27,6 +29,12 @@
 	let projects = $state<TeamMember[]>([]);
 	let proxyAvailable = $state(false);
 	let setupKeyRequired = $state(false);
+	let emailLoginAvailable = $state(false);
+	let emailLink = $state('');
+	let loginOpen = $state(false);
+	let loginRepository = $state('');
+	let loginEmail = $state('');
+	let loginSent = $state(false);
 	let invitation = $state('');
 	let redeemOpen = $state(false);
 	let codeInput = $state('');
@@ -41,6 +49,7 @@
 	let openingId = $state<string | null>(null);
 	let error = $state('');
 	let connectError = $state('');
+	let connectConflict = $state(false);
 
 	function parseRepoLabel(url: string): { owner: string; name: string; host: string } {
 		try {
@@ -75,20 +84,30 @@
 	});
 
 	onMount(() => {
-		const key = new URLSearchParams(location.hash.slice(1)).get('team-invite');
-		if (key) {
-			invitation = key;
-			history.replaceState(history.state, '', location.pathname + location.search);
+		function readAccessLink() {
+			const params = new URLSearchParams(location.hash.slice(1));
+			const inviteKey = params.get('team-invite');
+			const emailKey = params.get('team-email');
+			if (inviteKey || emailKey) {
+				invitation = inviteKey ?? '';
+				emailLink = emailKey ?? '';
+				error = '';
+				history.replaceState(history.state, '', location.pathname + location.search);
+			}
 		}
+		readAccessLink();
+		window.addEventListener('hashchange', readAccessLink);
 		void teamProjects()
 			.then((res) => {
 				proxyAvailable = true;
 				projects = res.projects;
 				setupKeyRequired = res.setupKeyRequired;
+				emailLoginAvailable = res.emailLoginAvailable;
 			})
 			.catch(() => {
-				if (key) error = t('team.failed');
+				if (invitation || emailLink) error = t('team.failed');
 			});
+		return () => window.removeEventListener('hashchange', readAccessLink);
 	});
 
 	async function open(member: TeamMember) {
@@ -102,6 +121,14 @@
 		);
 		if (!stores.config.config && member.role !== 'admin') throw new Error(t('team.setup'));
 		await goto(!stores.config.config ? resolve('/wizard') : resolve('/remote'));
+	}
+
+	async function openProject(project: string) {
+		const res = await teamProjects();
+		projects = res.projects;
+		const member = projects.find((item) => item.project === project);
+		if (!member) throw new Error(t('team.denied'));
+		await open(member);
 	}
 
 	async function enter(member?: TeamMember, rawKey?: string) {
@@ -118,11 +145,7 @@
 				invitation = '';
 				codeInput = '';
 				redeemOpen = false;
-				const res = await teamProjects();
-				projects = res.projects;
-				const invited = projects.find((item) => item.project === project);
-				if (!invited) throw new Error(t('team.denied'));
-				await open(invited);
+				await openProject(project);
 			}
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : t('team.failed');
@@ -134,11 +157,72 @@
 
 	function toggleRedeem() {
 		redeemOpen = !redeemOpen;
+		loginOpen = false;
 		error = '';
+	}
+
+	function toggleLogin() {
+		loginOpen = !loginOpen;
+		redeemOpen = false;
+		loginSent = false;
+		error = '';
+	}
+
+	function loginFromConflict() {
+		loginRepository = repoInput;
+		loginEmail = emailInput;
+		tokenInput = '';
+		setupKeyInput = '';
+		closeConnectModal();
+		loginOpen = false;
+		toggleLogin();
+	}
+
+	async function requestLogin(event: SubmitEvent) {
+		event.preventDefault();
+		if (busy) return;
+		busy = true;
+		error = '';
+		loginSent = false;
+		try {
+			await teamRequest('login-link', {
+				repository: loginRepository,
+				email: loginEmail,
+				language: i18n.locale
+			});
+			loginSent = true;
+		} catch (cause) {
+			error = cause instanceof Error ? cause.message : t('team.failed');
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function confirmEmailLink() {
+		if (busy || !emailLink) return;
+		busy = true;
+		error = '';
+		try {
+			const { project } = await teamRequest<{ project: string }>('email-link', { key: emailLink });
+			emailLink = '';
+			invitation = '';
+			await openProject(project);
+		} catch (cause) {
+			const status = (cause as { status?: number })?.status;
+			error =
+				status === 403
+					? t('team.emailLinkInvalid')
+					: cause instanceof Error
+						? cause.message
+						: t('team.failed');
+		} finally {
+			busy = false;
+		}
 	}
 
 	function openConnectModal() {
 		connectError = '';
+		connectConflict = false;
 		connectModalOpen = true;
 	}
 
@@ -146,6 +230,7 @@
 		if (busy) return;
 		connectModalOpen = false;
 		connectError = '';
+		connectConflict = false;
 	}
 
 	async function connect(event: SubmitEvent) {
@@ -153,6 +238,7 @@
 		if (busy) return;
 		busy = true;
 		connectError = '';
+		connectConflict = false;
 		try {
 			const repository = repoInput
 				.trim()
@@ -175,19 +261,19 @@
 			await open(created);
 		} catch (cause) {
 			const status = (cause as { status?: number })?.status;
-			connectError =
-				status === 409
-					? t('team.connectConflict')
-					: cause instanceof Error
-						? cause.message
-						: t('team.failed');
+			connectConflict = status === 409;
+			connectError = connectConflict
+				? t('team.connectConflict')
+				: cause instanceof Error
+					? cause.message
+					: t('team.failed');
 		} finally {
 			busy = false;
 		}
 	}
 </script>
 
-{#if invitation || projects.length || proxyAvailable || error}
+{#if invitation || emailLink || projects.length || proxyAvailable || error}
 	<Card class="gap-5 !p-5 shadow-none sm:!p-6">
 		<!-- Header -->
 		<div class="flex flex-wrap items-start justify-between gap-3">
@@ -212,6 +298,19 @@
 
 			{#if proxyAvailable}
 				<div class="flex flex-wrap items-center gap-2">
+					{#if emailLoginAvailable}
+						<Button
+							variant="outline"
+							size="sm"
+							class="min-h-10 gap-1.5 !rounded-md"
+							onclick={toggleLogin}
+							aria-expanded={loginOpen}
+							aria-controls="team-login-form"
+						>
+							<Mail class="h-4 w-4" aria-hidden="true" />
+							{t('team.loginAgain')}
+						</Button>
+					{/if}
 					<Button
 						variant="outline"
 						size="sm"
@@ -237,7 +336,19 @@
 		</div>
 
 		<!-- Pending invitation callout -->
-		{#if invitation}
+		{#if emailLink}
+			<div
+				class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/40 bg-primary/5 p-4"
+			>
+				<div>
+					<p class="text-sm font-semibold text-foreground">{t('team.emailLinkTitle')}</p>
+					<p class="mt-0.5 text-xs text-muted-foreground">{t('team.emailLinkHint')}</p>
+				</div>
+				<Button size="sm" loading={busy} onclick={confirmEmailLink}
+					>{t('team.emailLinkConfirm')}</Button
+				>
+			</div>
+		{:else if invitation}
 			<div
 				class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/40 bg-primary/5 p-4"
 			>
@@ -262,8 +373,45 @@
 			</div>
 		{/if}
 
+		{#if loginOpen}
+			<form
+				id="team-login-form"
+				class="grid gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4 sm:grid-cols-2"
+				onsubmit={requestLogin}
+			>
+				<p class="text-sm text-muted-foreground sm:col-span-2">{t('team.loginEmailHint')}</p>
+				<div class="flex flex-col gap-1.5">
+					<label for="team-login-repository" class="text-xs font-medium"
+						>{t('team.connectRepo')}</label
+					>
+					<Input
+						id="team-login-repository"
+						type="url"
+						bind:value={loginRepository}
+						required
+						disabled={busy}
+					/>
+				</div>
+				<div class="flex flex-col gap-1.5">
+					<label for="team-login-email" class="text-xs font-medium">{t('team.connectEmail')}</label>
+					<Input
+						id="team-login-email"
+						type="email"
+						autocomplete="email"
+						bind:value={loginEmail}
+						required
+						disabled={busy}
+					/>
+				</div>
+				<div class="flex flex-wrap items-center gap-3 sm:col-span-2">
+					<Button type="submit" size="sm" loading={busy}>{t('team.sendLoginLink')}</Button>
+					{#if loginSent}<p role="status" class="text-sm">{t('team.loginEmailSent')}</p>{/if}
+				</div>
+			</form>
+		{/if}
+
 		<!-- Manual access code entry -->
-		{#if redeemOpen && !invitation}
+		{#if redeemOpen && !invitation && !emailLink}
 			<form
 				class="flex flex-col gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4"
 				onsubmit={(e) => {
@@ -403,7 +551,7 @@
 					{t('team.projectsNoMatch')}
 				</p>
 			{/if}
-		{:else if proxyAvailable && !invitation && !redeemOpen}
+		{:else if proxyAvailable && !invitation && !emailLink && !redeemOpen && !loginOpen}
 			<p
 				class="rounded-lg border border-dashed border-border bg-background/60 p-4 text-sm text-muted-foreground"
 			>
@@ -522,7 +670,16 @@
 
 			{#if connectError}
 				<div class="sm:col-span-2">
-					<Alert variant="error">{connectError}</Alert>
+					<Alert variant="error">
+						{#if connectConflict && emailLoginAvailable}
+							<p>{t('team.alreadyConnected')}</p>
+							<Button class="mt-2" variant="outline" size="sm" onclick={loginFromConflict}>
+								{t('team.loginAgain')}
+							</Button>
+						{:else}
+							{connectError}
+						{/if}
+					</Alert>
 				</div>
 			{/if}
 

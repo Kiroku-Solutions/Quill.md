@@ -18,6 +18,7 @@ ENV NODE_ENV=production
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /app/node_modules ./node_modules
 COPY package.json server.js manage-project-token.js project-tokens.js project-auth.js team-access.js team-paths.js team-http.js team-git.js team-room.js ./
+COPY team-email.js team-email-copy.json ./
 EXPOSE 1234
 # Health check endpoint (internal — not mapped to host)
 EXPOSE 8080

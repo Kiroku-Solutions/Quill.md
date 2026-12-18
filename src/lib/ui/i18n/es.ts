@@ -30,6 +30,23 @@ export const es: Translations = {
 		connectSubmit: 'Conectar y abrir proyecto',
 		connectConflict: 'Este repositorio ya está conectado. Pide una invitación a su administrador.',
 		connectButton: 'Conectar repositorio',
+		loginAgain: 'Volver a iniciar sesión',
+		alreadyConnected: 'Este repositorio ya está conectado.',
+		loginEmailHint: 'Ingresa la URL del repositorio y tu correo de administrador verificado.',
+		sendLoginLink: 'Enviar enlace de acceso',
+		loginEmailSent:
+			'Si el correo está verificado para este proyecto, recibirás un enlace de un solo uso.',
+		emailLinkTitle: 'Continuar en Quill',
+		emailLinkHint: 'Confirma para usar el enlace de un solo uso que recibiste por correo.',
+		emailLinkConfirm: 'Continuar con el enlace',
+		emailLinkInvalid:
+			'El enlace ya no es válido o requiere el navegador original. Pide uno nuevo o ábrelo donde iniciaste la verificación.',
+		verifyRecoveryEmail: 'Verificar correo de recuperación',
+		verifyRecoveryHint: (params: Params) =>
+			`Verifica ${params.email} para recuperar el acceso de administrador por correo cuando termine tu sesión.`,
+		verificationSent: 'Abre el enlace de verificación de tu correo en este navegador.',
+		sessionExpires: (params: Params) => `Tu sesión de Quill caduca el ${params.date}.`,
+		sessionExpired: 'Tu sesión de Quill ha caducado.',
 		connectHint:
 			'Usa un PAT limitado al repositorio con lectura/escritura. Se guarda cifrado en el proxy.',
 		connectRepoPlaceholder: 'https://github.com/owner/repo',

@@ -49,3 +49,22 @@ Open `https://quillmd.example.org`, expand **Connect a repository for your team*
 Quill verifies the token against GitHub/GitLab, stores it encrypted in SQLite, signs you in as `admin`, and opens the project immediately. From the workspace toolbar (**Project access**), invite teammates (`reader`, `editor`, `admin`), revoke access, or rotate the token.
 
 _(Optional CLI fallback inside the `server` container remains available via `node manage-project-token.js` for GitHub App credentials or custom `scope` directory restrictions.)_
+
+## 5. Enable Administrator Email Recovery
+
+Open the Quill.md application's production **Environment Variables** in Coolify and add these variables to the Compose backend at runtime.
+
+| Variable                | Value                                                      |
+| ----------------------- | ---------------------------------------------------------- |
+| `QUILL_SMTP_HOST`       | SMTP hostname reachable from the `server` container        |
+| `QUILL_SMTP_PORT`       | `587` for STARTTLS (default) or `465` for implicit TLS     |
+| `QUILL_SMTP_USER`       | SMTP login, if required                                    |
+| `QUILL_SMTP_PASSWORD`   | SMTP password stored as a runtime-only secret, if required |
+| `QUILL_TEAM_EMAIL_FROM` | Sender address accepted by the SMTP server                 |
+
+Deploy the backend in Coolify and the frontend in Cloudflare. Keep the existing SQLite volume and project encryption key.
+
+1. Open the team project as an administrator. Select **Verify recovery email** and confirm the link in the same signed-in browser. Each administrator verifies their own email per project.
+2. When the session expires, use **Sign back in** on the home page. Enter the repository URL and the verified administrator email. Open the email and select **Continue with email link**. The link is single-use and expires in 15 minutes.
+
+Quill shows a warning during the last 24 hours of a team session. If every administrator session has expired before email verification, run `node manage-project-token.js invite-admin <repository-url> <admin-email>` inside the production `server` container. Open the private link and complete email verification while signed in.

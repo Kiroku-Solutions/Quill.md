@@ -1,0 +1,24 @@
+{
+	"en": {
+		"verify": {
+			"subject": "Verify your Quill recovery email",
+			"instructions": "Open this link in the browser where you are signed in to Quill to verify your recovery email."
+		},
+		"login": {
+			"subject": "Sign back in to Quill",
+			"instructions": "Open this link to sign back in to your Quill project."
+		},
+		"expiry": "This link can be used once and expires in 15 minutes. If you did not request it, you can ignore this email."
+	},
+	"es": {
+		"verify": {
+			"subject": "Verifica tu correo de recuperación de Quill",
+			"instructions": "Abre este enlace en el navegador donde tienes abierta tu sesión de Quill para verificar tu correo de recuperación."
+		},
+		"login": {
+			"subject": "Vuelve a iniciar sesión en Quill",
+			"instructions": "Abre este enlace para volver a iniciar sesión en tu proyecto de Quill."
+		},
+		"expiry": "Este enlace se puede usar una vez y caduca en 15 minutos. Si no lo solicitaste, puedes ignorar este correo."
+	}
+}

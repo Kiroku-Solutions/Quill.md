@@ -30,6 +30,23 @@ export const en = {
 		connectConflict:
 			'This repository is already connected. Ask its administrator for an invitation.',
 		connectButton: 'Connect repository',
+		loginAgain: 'Sign back in',
+		alreadyConnected: 'This repository is already connected.',
+		loginEmailHint: 'Enter the repository URL and your verified administrator email.',
+		sendLoginLink: 'Send sign-in link',
+		loginEmailSent:
+			'If this email is verified for the project, a single-use link will arrive shortly.',
+		emailLinkTitle: 'Continue to Quill',
+		emailLinkHint: 'Confirm to use the single-use link from your email.',
+		emailLinkConfirm: 'Continue with email link',
+		emailLinkInvalid:
+			'This link is no longer valid or needs your original browser. Request a new link or open it where you started verification.',
+		verifyRecoveryEmail: 'Verify recovery email',
+		verifyRecoveryHint: (params: Params) =>
+			`Verify ${params.email} so you can recover administrator access by email after your session ends.`,
+		verificationSent: 'Open the verification link from your email in this browser.',
+		sessionExpires: (params: Params) => `Your Quill session expires on ${params.date}.`,
+		sessionExpired: 'Your Quill session has expired.',
 		connectHint:
 			'Use a scoped PAT with repository read/write access. It is stored encrypted on the proxy.',
 		connectRepoPlaceholder: 'https://github.com/owner/repo',

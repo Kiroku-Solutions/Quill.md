@@ -3,6 +3,28 @@ import { test } from 'node:test';
 import Database from 'better-sqlite3';
 import { teamAccess } from './team-access.js';
 
+test('recovery enrollment and outstanding email links are cleared when an admin loses the role', (t) => {
+	const db = new Database(':memory:');
+	t.after(() => db.close());
+	const access = teamAccess(db);
+	const repository = 'https://github.com/org/recovery';
+	const email = 'owner@example.org';
+	const { project, secret } = access.connect(repository, email);
+	access.invite(project, 'other@example.org', 'admin');
+
+	const verification = access.verifyEmailLink(project, secret);
+	assert.ok(access.redeemEmailLink(verification, { [project]: secret }));
+	const login = access.loginEmailLink(repository, email);
+	assert.ok(login);
+	access.change(project, email, 'editor');
+	assert.equal(access.redeemEmailLink(login, {}), null);
+	assert.equal(access.loginEmailLink(repository, email), null);
+	assert.throws(() => access.verifyEmailLink(project, secret), { status: 403 });
+	access.change(project, email, 'admin');
+	assert.equal(access.member(project, secret).emailVerified, false);
+	assert.equal(access.loginEmailLink(repository, email), null);
+});
+
 test('single-use invitations and revocable sessions are scoped to the project', (t) => {
 	const db = new Database(':memory:');
 	t.after(() => db.close());

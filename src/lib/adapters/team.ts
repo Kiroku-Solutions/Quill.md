@@ -9,6 +9,9 @@ export interface TeamMember {
 	role: TeamRole;
 	email: string;
 	allowMultiDevice?: boolean;
+	emailVerified?: boolean;
+	emailLoginAvailable?: boolean;
+	sessionExpiresAt?: number;
 }
 export interface TeamSnapshot {
 	sha: string;
@@ -106,6 +109,7 @@ export async function teamRequest<T>(path: string, data?: unknown): Promise<T> {
 export async function teamProjects(): Promise<{
 	projects: TeamMember[];
 	setupKeyRequired: boolean;
+	emailLoginAvailable: boolean;
 }> {
 	const base = teamProxyOrigin();
 	const response = await fetch(base + '/api/team/projects', {
@@ -119,7 +123,8 @@ export async function teamProjects(): Promise<{
 	if (!Array.isArray(data)) throw new Error(t('team.failed'));
 	return {
 		projects: data,
-		setupKeyRequired: response.headers.get('x-quill-setup-key') === 'required'
+		setupKeyRequired: response.headers.get('x-quill-setup-key') === 'required',
+		emailLoginAvailable: response.headers.get('x-quill-email-login') === 'enabled'
 	};
 }
 export const teamSnapshot = (id: string) =>

@@ -10,6 +10,79 @@ import Database from 'better-sqlite3';
 import { teamAccess } from './team-access.js';
 import { teamHandler } from './team-http.js';
 
+test('the only admin can sign back in after expiry using a verified mailbox', async (t) => {
+	const db = new Database(':memory:');
+	t.after(() => db.close());
+	let now = 1000;
+	const access = teamAccess(db, () => now);
+	const origin = 'https://quill.test';
+	const repository = 'https://github.com/org/recovery';
+	const email = 'owner@example.org';
+	const { project, secret } = access.connect(repository, email);
+	const cookie = `__Host-quill-${project}=${secret}`;
+	const messages = [];
+	const http = createServer(
+		teamHandler({
+			origin,
+			access,
+			sendEmail: async (message) => {
+				messages.push(message);
+			}
+		})
+	);
+	await new Promise((r) => http.listen(0, '127.0.0.1', r));
+	t.after(() => http.close());
+	const url = 'http://127.0.0.1:' + http.address().port + '/api/team/';
+	const post = (path, data, cookie = '') =>
+		fetch(url + path, {
+			method: 'POST',
+			headers: { origin, cookie, 'content-type': 'application/json' },
+			body: JSON.stringify(data)
+		});
+	const requestLink = (identity = email) => post('login-link', { repository, email: identity });
+	const redeemLink = (message, cookie = '') => {
+		const link = new URL(message.link);
+		assert.equal(link.origin, origin);
+		return post(
+			'email-link',
+			{ key: new URLSearchParams(link.hash.slice(1)).get('team-email') },
+			cookie
+		);
+	};
+
+	const projects = await fetch(url + 'projects', { headers: { origin, cookie } });
+	assert.equal(projects.headers.get('x-quill-email-login'), 'enabled');
+	assert.equal((await projects.json())[0].sessionExpiresAt, now + 7 * 86400000);
+	assert.deepEqual(await (await requestLink()).json(), {});
+	assert.equal(messages.length, 0);
+	assert.equal((await post(project + '/verify-email', {})).status, 403);
+	assert.equal(
+		(await post(project + '/verify-email', { email: 'other@example.org' }, cookie)).status,
+		200
+	);
+	assert.equal(messages[0].to, email);
+	assert.equal((await redeemLink(messages[0])).status, 403);
+	assert.equal((await redeemLink(messages[0], cookie)).status, 200);
+	assert.equal((await redeemLink(messages[0], cookie)).status, 403);
+
+	now += 7 * 86400000;
+	assert.equal(access.member(project, secret), null);
+	assert.deepEqual(await (await requestLink('unknown@example.org')).json(), {});
+	assert.deepEqual(await (await requestLink()).json(), {});
+	assert.deepEqual(await (await requestLink()).json(), {});
+	assert.equal(messages.length, 2);
+	now += 15 * 60 * 1000;
+	assert.equal((await redeemLink(messages[1])).status, 403);
+	assert.equal((await requestLink()).status, 200);
+	const granted = await redeemLink(messages[2]);
+	assert.equal(granted.status, 200);
+	assert.deepEqual(await granted.json(), { project });
+	const newCookie = granted.headers.get('set-cookie')?.split(';')[0];
+	const recovered = await fetch(url + 'projects', { headers: { origin, cookie: newCookie } });
+	assert.equal((await recovered.json())[0].role, 'admin');
+	assert.equal((await redeemLink(messages[2])).status, 403);
+});
+
 test('HTTP enforces project, role, origin and revocation on every operation', async (t) => {
 	const db = new Database(':memory:');
 	t.after(() => db.close());

@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { sharedPath, validBranch, validRoot } from './team-paths.js';
 import { projectCredential } from './project-auth.js';
-import { TeamError, roles } from './team-access.js';
+import { TeamError, roles, sessionMaxAge } from './team-access.js';
 import { withProjectGit, allowedPath } from './team-git.js';
 const prefix = '__Host-quill-';
 const secretHash = (v) => createHash('sha256').update(String(v)).digest();
@@ -42,12 +42,18 @@ export function teamHandler({
 	access,
 	vault,
 	setupSecret = '',
+	sendEmail,
 	sync = withProjectGit,
 	onChange = () => {}
 }) {
-	// Sliding-window rate limit for `/api/team/redeem` (20 attempts per 60s per client IP).
 	const redeemAttempts = new Map();
-	function checkRedeemRateLimit(req) {
+	const emailAttempts = new Map();
+	const verificationAttempts = new Map();
+	const exposedHeaders = [
+		...(setupSecret ? ['X-Quill-Setup-Key'] : []),
+		...(sendEmail ? ['X-Quill-Email-Login'] : [])
+	];
+	function rateLimit(req, attempts, limit) {
 		const ip = String(
 			req.headers['cf-connecting-ip'] ??
 				req.headers['x-forwarded-for'] ??
@@ -57,11 +63,19 @@ export function teamHandler({
 			.split(',')[0]
 			.trim();
 		const now = Date.now();
-		const recent = (redeemAttempts.get(ip) ?? []).filter((ts) => now - ts < 60000);
-		if (recent.length >= 20) throw new TeamError(429);
+		const recent = (attempts.get(ip) ?? []).filter((ts) => now - ts < 60000);
+		if (recent.length >= limit) throw new TeamError(429);
+		if (attempts.size >= 2000 && !attempts.has(ip)) {
+			for (const [address, timestamps] of attempts) {
+				if (now - timestamps.at(-1) >= 60000) attempts.delete(address);
+			}
+			if (attempts.size >= 2000) throw new TeamError(429);
+		}
 		recent.push(now);
-		redeemAttempts.set(ip, recent);
-		if (redeemAttempts.size > 2000) redeemAttempts.clear();
+		attempts.set(ip, recent);
+	}
+	function emailLink(to, key, purpose, language) {
+		return sendEmail({ to, purpose, language, link: origin + '/#team-email=' + key });
 	}
 	return async (req, res) => {
 		let actor, project, action, commit, target;
@@ -71,7 +85,9 @@ export function teamHandler({
 				? {
 						'Access-Control-Allow-Origin': origin,
 						'Access-Control-Allow-Credentials': 'true',
-						...(setupSecret ? { 'Access-Control-Expose-Headers': 'X-Quill-Setup-Key' } : {}),
+						...(exposedHeaders.length
+							? { 'Access-Control-Expose-Headers': exposedHeaders.join(', ') }
+							: {}),
 						'Cross-Origin-Resource-Policy': 'same-site',
 						Vary: 'Origin'
 					}
@@ -100,6 +116,7 @@ export function teamHandler({
 			if (req.method === 'GET' && req.url === '/api/team/projects') {
 				if (reqOrigin && reqOrigin !== origin) throw new TeamError(403);
 				if (setupSecret) res.setHeader('X-Quill-Setup-Key', 'required');
+				if (sendEmail) res.setHeader('X-Quill-Email-Login', 'enabled');
 				result = Object.entries(keys)
 					.map(([id, key]) => access.member(id, key))
 					.filter(Boolean);
@@ -145,17 +162,47 @@ export function teamHandler({
 					actor = { email };
 					project = session.project;
 					action = 'connect';
-					cookie(session.project, session.secret, 7 * 86400);
+					cookie(session.project, session.secret, sessionMaxAge);
 					result = { project: session.project };
 				} else if (req.url === '/api/team/redeem') {
-					checkRedeemRateLimit(req);
+					rateLimit(req, redeemAttempts, 20);
 					const session = access.redeem(data.key);
 					if (!session) throw new TeamError(403);
 					actor = access.member(session.project, session.secret);
 					project = session.project;
 					action = session.kind === 'device' ? 'device.redeem' : 'redeem';
-					cookie(session.project, session.secret, 7 * 86400);
+					cookie(session.project, session.secret, sessionMaxAge);
 					result = { project: session.project };
+				} else if (req.url === '/api/team/login-link') {
+					if (!sendEmail) throw new TeamError(503);
+					rateLimit(req, emailAttempts, 5);
+					const repository =
+						typeof data.repository === 'string'
+							? data.repository
+									.trim()
+									.replace(/\/+$/, '')
+									.replace(/\.git$/i, '')
+							: '';
+					const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
+					const linkKey =
+						repository.length <= 512 && email.length <= 254
+							? access.loginEmailLink(repository, email)
+							: null;
+					if (linkKey) {
+						void Promise.resolve()
+							.then(() => emailLink(email, linkKey, 'login', data.language))
+							.catch(() => console.error('[quill] Sign-in email delivery failed'));
+					}
+				} else if (req.url === '/api/team/email-link') {
+					if (!sendEmail) throw new TeamError(503);
+					rateLimit(req, redeemAttempts, 20);
+					const session = access.redeemEmailLink(data.key, keys);
+					if (!session) throw new TeamError(403);
+					({ project } = session);
+					actor = { email: session.email };
+					action = session.kind;
+					if (session.secret) cookie(project, session.secret, sessionMaxAge);
+					result = { project };
 				} else {
 					[, , , project, action] = parts;
 					const key = keys[project];
@@ -222,14 +269,19 @@ export function teamHandler({
 							result = {
 								...result,
 								files: result.files.filter((file) => sharedPath(file.path, member.issueRoot)),
-								member
+								member: { ...member, emailLoginAvailable: Boolean(sendEmail) }
 							};
 						} else commit = result.commitSha;
 					} else {
 						if (actor.role !== 'admin') throw new TeamError(403);
 						if (action === 'members') result = access.members(project);
 						else if (action === 'audit') result = access.auditLog(project, data.limit);
-						else if (action === 'invite' || action === 'member') {
+						else if (action === 'verify-email') {
+							if (!sendEmail) throw new TeamError(503);
+							rateLimit(req, verificationAttempts, 5);
+							const linkKey = access.verifyEmailLink(project, key);
+							if (linkKey) await emailLink(actor.email, linkKey, 'verify', data.language);
+						} else if (action === 'invite' || action === 'member') {
 							const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
 							if (!(roles.includes(data.role) || (action === 'member' && data.role === null)))
 								throw new TeamError(400);

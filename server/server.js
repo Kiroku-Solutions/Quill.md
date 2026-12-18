@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import Database from 'better-sqlite3';
 import { teamAccess } from './team-access.js';
 import { teamHandler } from './team-http.js';
+import { teamEmailSender } from './team-email.js';
 import { roomMember } from './team-room.js';
 import { createProjectTokenStore } from './project-tokens.js';
 
@@ -24,9 +25,22 @@ if (process.env.QUILL_TEAM_ORIGIN) {
 	)
 		throw new Error('Invalid team proxy configuration');
 	const db = new Database(process.env.QUILL_PROJECT_DB);
+	let sendEmail;
+	try {
+		sendEmail = teamEmailSender({
+			host: process.env.QUILL_SMTP_HOST?.trim(),
+			port: process.env.QUILL_SMTP_PORT?.trim(),
+			user: process.env.QUILL_SMTP_USER?.trim(),
+			password: process.env.QUILL_SMTP_PASSWORD,
+			from: process.env.QUILL_TEAM_EMAIL_FROM?.trim()
+		});
+	} catch {
+		console.error('[quill] Invalid SMTP configuration; email recovery is disabled');
+	}
 	team = {
 		origin: origin.origin,
 		setupSecret: (process.env.QUILL_PROXY_SETUP_SECRET ?? '').trim(),
+		sendEmail,
 		access: teamAccess(db),
 		vault: createProjectTokenStore(db, Buffer.from(process.env.QUILL_PROJECT_KEY, 'hex'))
 	};
