@@ -490,4 +490,31 @@ describe('FormFields — template-driven form rows', () => {
 		expect(keys).not.toContain('description');
 		expect(keys).toEqual(['summary', 'status', 'labels']);
 	});
+
+	it('renders and removes multi-type relations sharing the same target id without crashing', async () => {
+		const relationsTemplate: Template = {
+			...TASK_TEMPLATE,
+			fields: [
+				...TASK_TEMPLATE.fields,
+				{ id: 4, key: 'relations', type: 'relations', name: 'Relations', obligatory: false }
+			]
+		};
+		activeStub = buildStub({ template: relationsTemplate });
+		activeStub.editor.draft!.issue.fields.relations = [
+			{ type: 'relates_to', id: '99' },
+			{ type: 'depends_on', id: '99' }
+		];
+
+		render(FormFields);
+
+		const relRow = rowFor('relations');
+		const removeBtns = relRow?.querySelectorAll<HTMLButtonElement>('button[aria-label]');
+		expect(removeBtns?.length).toBe(2);
+
+		await userEvent.click(removeBtns![0]);
+		expect(patchCalls[0]).toEqual({
+			key: 'relations',
+			value: [{ type: 'depends_on', id: '99' }]
+		});
+	});
 });

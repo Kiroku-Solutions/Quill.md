@@ -135,17 +135,17 @@
 		editor.patchField(systemKeyFor(field.key), list);
 	}
 
-	function changeRelationType(id: string, newType: string): void {
+	function changeRelationType(index: number, newType: string): void {
 		if (!issue) return;
-		const next = issue.fields.relations.map((r) =>
-			r.id === id ? { ...r, type: newType as Relation['type'] } : r
+		const next = issue.fields.relations.map((r, i) =>
+			i === index ? { ...r, type: newType as Relation['type'] } : r
 		);
 		editor.patchField('relations', next);
 	}
 
-	function removeRelation(id: string): void {
+	function removeRelation(index: number): void {
 		if (!issue) return;
-		const next = issue.fields.relations.filter((r) => r.id !== id);
+		const next = issue.fields.relations.filter((_, i) => i !== index);
 		editor.patchField('relations', next);
 	}
 
@@ -436,7 +436,7 @@
 							? 'border-error ring-1 ring-error'
 							: ''}"
 					>
-						{#each currentRelations as rel (rel.id)}
+						{#each currentRelations as rel, idx (`${rel.type}:${rel.id}:${idx}`)}
 							{@const relTargetIssueType = issues.byId.get(rel.id)?.issue.fields.issueType}
 							{@const allowedRelTypes =
 								relTargetIssueType &&
@@ -450,7 +450,7 @@
 									<select
 										class="w-full appearance-none rounded border border-border bg-surface py-1.5 pr-6 pl-2 text-xs text-foreground transition-shadow focus:border-transparent focus:ring-2 focus:ring-primary focus:outline-none"
 										value={rel.type}
-										onchange={(e) => changeRelationType(rel.id, e.currentTarget.value)}
+										onchange={(e) => changeRelationType(idx, e.currentTarget.value)}
 										disabled={isReadOnly ? true : undefined}
 									>
 										{#each allowedRelTypes as rType (rType)}
@@ -468,7 +468,7 @@
 									type="button"
 									class="p-1 text-muted-foreground transition-colors hover:text-error"
 									aria-label={t('formFields.removeRelationAria')}
-									onclick={() => removeRelation(rel.id)}
+									onclick={() => removeRelation(idx)}
 									disabled={isReadOnly}
 								>
 									<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
