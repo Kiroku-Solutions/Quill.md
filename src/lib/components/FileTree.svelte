@@ -72,12 +72,13 @@
 
 {#snippet renderNode(node: TreeNode, depth: number)}
 	<div
-		class="group hover:bg-surface-dark flex items-center justify-between rounded-md pr-1.5 transition-colors"
+		class="group hover:bg-surface-dark flex min-w-0 items-center justify-between rounded-md pr-1.5 transition-colors"
 	>
 		{#if node.type === 'folder'}
 			{@const isExpanded = expandedState[node.path]}
 			<button
-				class="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-1.5 text-sm text-foreground lg:min-h-9"
+				type="button"
+				class="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-1.5 text-sm text-foreground lg:min-h-0"
 				style="padding-left: {depth * 1 + 0.5}rem;"
 				onclick={() => toggleFolder(node.path)}
 			>
@@ -95,7 +96,8 @@
 			{/if}
 		{:else}
 			<button
-				class="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-1.5 text-sm lg:min-h-9 {selected ===
+				type="button"
+				class="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-1.5 text-sm lg:min-h-0 {selected ===
 				node.path
 					? 'rounded-md bg-primary/10 font-bold text-primary'
 					: 'text-foreground'}"
@@ -119,7 +121,7 @@
 	{/if}
 {/snippet}
 
-<div class="flex flex-col">
+<div class="flex min-w-0 flex-col">
 	{#each tree as node (node.path)}
 		{@render renderNode(node, 0)}
 	{/each}

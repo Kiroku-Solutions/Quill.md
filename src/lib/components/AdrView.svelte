@@ -208,9 +208,14 @@
 	});
 </script>
 
-<div class="flex h-full min-h-0 min-w-0 flex-col gap-4 p-4 sm:p-6 lg:flex-row lg:gap-6">
+<div
+	class="flex min-w-0 flex-col gap-4 p-3 sm:p-6 lg:h-full lg:min-h-0 lg:flex-row lg:gap-6"
+	data-testid="adr-view"
+>
 	<!-- Left Sidebar: File List -->
-	<div class="flex w-full min-w-0 shrink-0 flex-col gap-4 overflow-y-auto lg:w-64 lg:pr-2">
+	<div
+		class="flex max-h-56 w-full min-w-0 shrink-0 flex-col gap-3 overflow-y-auto lg:max-h-none lg:w-64 lg:pr-2"
+	>
 		<div class="flex items-center justify-between border-b border-border pb-3">
 			<h3 class="text-xs font-bold tracking-wider text-muted-foreground uppercase">
 				{t('leftrail.view.adr', { default: 'ADRs' })}
@@ -218,8 +223,10 @@
 			<div class="flex items-center gap-2">
 				{#if files.length > 0}
 					<button
+						type="button"
 						class="grid size-11 place-items-center rounded-md text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
-						title={t('common.exportAll', { default: 'Export All' }) ?? 'Export All'}
+						title={t('common.exportAll', { default: 'Export All' })}
+						aria-label={t('common.exportAll', { default: 'Export All' })}
 						onclick={exportAll}
 					>
 						<Download class="h-4 w-4" />
@@ -227,8 +234,10 @@
 				{/if}
 				{#if !isReadOnly}
 					<button
+						type="button"
 						class="grid size-11 place-items-center rounded-md text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
 						title={t('adr.new', { default: 'New ADR' })}
+						aria-label={t('adr.new', { default: 'New ADR' })}
 						onclick={createNewFile}
 					>
 						<Edit2 class="h-4 w-4" />
@@ -236,12 +245,14 @@
 				{/if}
 			</div>
 		</div>
-		<div class="flex flex-col gap-1">
+		<div class="flex min-w-0 flex-col gap-1">
 			{#snippet nodeAction(node: TreeNode)}
 				{#if node.type === 'folder'}
 					<button
+						type="button"
 						class="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary lg:size-8"
 						title={t('common.exportFolder', { default: 'Export Folder' })}
+						aria-label={t('common.exportFolder', { default: 'Export Folder' })}
 						onclick={(e) => {
 							e.stopPropagation();
 							exportFolder(node.path);
@@ -261,7 +272,9 @@
 	</div>
 
 	<!-- Right Workspace: Editor / Preview -->
-	<div class="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto border-border lg:border-l lg:pl-6">
+	<div
+		class="flex min-w-0 flex-1 flex-col gap-4 lg:overflow-y-auto lg:border-l lg:border-border lg:pl-6"
+	>
 		{#if selectedFile}
 			<div
 				class="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-3 sm:p-5"
@@ -283,7 +296,8 @@
 					<div class="flex min-w-0 flex-wrap items-center gap-2">
 						<div class="flex rounded-md border border-border bg-background p-1 text-sm">
 							<button
-								class="min-h-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 {activeTab ===
+								type="button"
+								class="min-h-11 min-w-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 lg:min-w-0 {activeTab ===
 								'write'
 									? 'bg-surface font-medium text-foreground shadow-sm'
 									: 'text-muted-foreground hover:text-foreground'}"
@@ -292,7 +306,8 @@
 								{t('editor.tabs.write', { default: 'Write' })}
 							</button>
 							<button
-								class="min-h-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 {activeTab ===
+								type="button"
+								class="min-h-11 min-w-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 lg:min-w-0 {activeTab ===
 								'preview'
 									? 'bg-surface font-medium text-foreground shadow-sm'
 									: 'text-muted-foreground hover:text-foreground'}"
@@ -342,10 +357,10 @@
 					<div class="rounded-md bg-error/10 p-3 text-sm text-error">{error}</div>
 				{/if}
 
-				<div class="min-h-[400px] flex-1">
+				<div class="min-h-[400px] min-w-0 flex-1 overflow-x-auto">
 					{#if activeTab === 'write'}
 						<CodeMirrorEditor
-							class="h-full min-h-[400px] w-full"
+							class="h-full min-h-[400px] w-full text-base sm:text-sm"
 							value={fileContent}
 							onchange={(newValue) => (fileContent = newValue)}
 							readonly={!canEdit}

@@ -176,9 +176,14 @@
 	});
 </script>
 
-<div class="flex h-full min-h-0 min-w-0 flex-col gap-4 p-4 sm:p-6 lg:flex-row lg:gap-6">
+<div
+	class="flex min-w-0 flex-col gap-4 p-3 sm:p-6 lg:h-full lg:min-h-0 lg:flex-row lg:gap-6"
+	data-testid="todo-view"
+>
 	<!-- Left Sidebar: Lists -->
-	<div class="flex w-full min-w-0 shrink-0 flex-col gap-4 overflow-y-auto lg:w-64 lg:pr-2">
+	<div
+		class="flex max-h-56 w-full min-w-0 shrink-0 flex-col gap-3 overflow-y-auto lg:max-h-none lg:w-64 lg:pr-2"
+	>
 		<div class="flex items-center justify-between border-b border-border pb-3">
 			<h3 class="text-xs font-bold tracking-wider text-muted-foreground uppercase">
 				{t('leftrail.view.todo', { default: 'To-Do List' })}
@@ -186,8 +191,10 @@
 			<div class="flex items-center gap-2">
 				{#if todo.lists.length > 0}
 					<button
+						type="button"
 						class="grid size-11 place-items-center rounded-md text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
-						title={t('common.exportAll', { default: 'Export All' }) ?? 'Export All'}
+						title={t('common.exportAll', { default: 'Export All' })}
+						aria-label={t('common.exportAll', { default: 'Export All' })}
 						onclick={exportAll}
 					>
 						<Download class="h-4 w-4" />
@@ -195,8 +202,10 @@
 				{/if}
 				{#if !isReadOnly}
 					<button
+						type="button"
 						class="grid size-11 place-items-center rounded-md text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
 						title={t('todo.newList', { default: 'New List' })}
+						aria-label={t('todo.newList', { default: 'New List' })}
 						onclick={createList}
 					>
 						<Edit2 class="h-4 w-4" />
@@ -204,9 +213,10 @@
 				{/if}
 			</div>
 		</div>
-		<div class="flex flex-col gap-1">
+		<div class="flex min-w-0 flex-col gap-1">
 			{#each todo.lists as list (list.id)}
 				<button
+					type="button"
 					class="hover:bg-surface-dark flex min-h-11 min-w-0 items-center gap-2 rounded-md p-2 text-sm transition-colors lg:min-h-9 {todo.activeListId ===
 					list.id
 						? 'bg-primary/10 font-bold text-primary'
@@ -226,7 +236,9 @@
 	</div>
 
 	<!-- Right Workspace: Editor / Preview -->
-	<div class="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto border-border lg:border-l lg:pl-6">
+	<div
+		class="flex min-w-0 flex-1 flex-col gap-4 lg:overflow-y-auto lg:border-l lg:border-border lg:pl-6"
+	>
 		{#if todo.activeListId}
 			<div
 				class="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-3 sm:p-5"
@@ -239,15 +251,18 @@
 					</h2>
 					<div class="flex min-w-0 flex-wrap items-center gap-2">
 						<button
+							type="button"
 							class="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
-							title={t('common.export', { default: 'Export' }) ?? 'Export'}
+							title={t('common.export', { default: 'Export' })}
+							aria-label={t('common.export', { default: 'Export' })}
 							onclick={exportCurrent}
 						>
 							<Download class="h-4 w-4" />
 						</button>
 						<div class="flex rounded-md border border-border bg-background p-1 text-sm">
 							<button
-								class="min-h-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 {activeTab ===
+								type="button"
+								class="min-h-11 min-w-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 lg:min-w-0 {activeTab ===
 								'write'
 									? 'bg-surface font-medium text-foreground shadow-sm'
 									: 'text-muted-foreground hover:text-foreground'}"
@@ -256,7 +271,8 @@
 								{t('editor.tabs.write', { default: 'Write' })}
 							</button>
 							<button
-								class="min-h-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 {activeTab ===
+								type="button"
+								class="min-h-11 min-w-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 lg:min-w-0 {activeTab ===
 								'preview'
 									? 'bg-surface font-medium text-foreground shadow-sm'
 									: 'text-muted-foreground hover:text-foreground'}"
@@ -269,16 +285,18 @@
 							<Button
 								variant="outline"
 								onclick={renameList}
-								class="hover:bg-surface-dark flex items-center gap-2 border-border px-2 text-foreground"
+								class="hover:bg-surface-dark flex min-h-11 min-w-11 items-center justify-center border-border px-0! text-foreground sm:w-auto sm:px-2!"
 								title={t('common.rename', { default: 'Rename' })}
+								aria-label={t('common.rename', { default: 'Rename' })}
 							>
 								<Edit2 class="h-4 w-4" />
 							</Button>
 							<Button
 								variant="outline"
 								onclick={deleteList}
-								class="flex items-center gap-2 border-error/20 px-2 text-error hover:bg-error/10"
+								class="flex min-h-11 min-w-11 items-center justify-center border-error/20 px-0! text-error hover:bg-error/10 sm:w-auto sm:px-2!"
 								title={t('common.delete', { default: 'Delete' })}
+								aria-label={t('common.delete', { default: 'Delete' })}
 							>
 								<Trash2 class="h-4 w-4" />
 							</Button>
@@ -303,10 +321,10 @@
 					</div>
 				{/if}
 
-				<div class="min-h-[400px] flex-1">
+				<div class="min-h-[400px] min-w-0 flex-1 overflow-x-auto">
 					{#if activeTab === 'write'}
 						<CodeMirrorEditor
-							class="h-full min-h-[400px] w-full"
+							class="h-full min-h-[400px] w-full text-base sm:text-sm"
 							value={fileContent}
 							onchange={(newValue) => (fileContent = newValue)}
 							readonly={isReadOnly || todo.loading}

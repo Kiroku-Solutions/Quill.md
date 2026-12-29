@@ -80,23 +80,26 @@
 							if (pre && pre.tagName === 'PRE') {
 								const wrapper = document.createElement('div');
 								wrapper.className =
-									'mermaid-wrapper relative group rounded-md border border-border bg-surface my-4';
+									'mermaid-wrapper group relative my-4 max-w-full overflow-hidden rounded-md border border-border bg-surface';
 
 								const div = document.createElement('div');
 								div.className = 'mermaid p-4 flex justify-center overflow-x-auto';
+								div.tabIndex = 0;
 								div.textContent = node.textContent;
 
 								wrapper.appendChild(div);
 
 								const btnGroup = document.createElement('div');
 								btnGroup.className =
-									'absolute top-2 right-2 z-10 flex gap-1 p-1 rounded-md bg-surface border border-border shadow-sm opacity-0 group-hover:opacity-100 transition-opacity';
+									'mermaid-toolbar absolute top-2 right-2 z-10 flex flex-wrap gap-1 rounded-md border border-border bg-surface p-1 shadow-sm opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100';
 
 								const createBtn = (icon: string, title: string, onClick: () => void) => {
 									const b = document.createElement('button');
+									b.type = 'button';
 									b.className =
-										'p-1.5 rounded hover:bg-foreground/5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer';
+										'grid min-h-11 min-w-11 cursor-pointer place-items-center rounded p-1.5 text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground sm:min-h-0 sm:min-w-0';
 									b.title = title;
+									b.setAttribute('aria-label', title);
 									b.innerHTML = createTrustedHtml(icon) as string;
 									b.onclick = onClick;
 									return b;
@@ -140,26 +143,26 @@
 								};
 
 								btnGroup.appendChild(
-									createBtn(zoomInIcon, t('common.zoomIn') || 'Zoom In', () => {
+									createBtn(zoomInIcon, t('common.zoomIn', { default: 'Zoom In' }), () => {
 										currentScale += 0.25;
 										updateZoom();
 									})
 								);
 								btnGroup.appendChild(
-									createBtn(zoomOutIcon, t('common.zoomOut') || 'Zoom Out', () => {
+									createBtn(zoomOutIcon, t('common.zoomOut', { default: 'Zoom Out' }), () => {
 										currentScale = Math.max(0.25, currentScale - 0.25);
 										updateZoom();
 									})
 								);
 								btnGroup.appendChild(
-									createBtn(resetIcon, t('common.resetZoom') || 'Reset Zoom', () => {
+									createBtn(resetIcon, t('common.resetZoom', { default: 'Reset Zoom' }), () => {
 										currentScale = 1;
 										updateZoom();
 									})
 								);
 
 								btnGroup.appendChild(
-									createBtn(downloadIcon, t('common.download') || 'Download PNG', () => {
+									createBtn(downloadIcon, t('common.download', { default: 'Download PNG' }), () => {
 										const svg = div.querySelector('svg');
 										if (!svg) return;
 										const clone = svg.cloneNode(true) as SVGSVGElement;
@@ -196,7 +199,7 @@
 
 								const fsBtn = createBtn(
 									maximizeIcon,
-									t('common.fullscreen') || 'Fullscreen',
+									t('common.fullscreen', { default: 'Fullscreen' }),
 									() => {
 										if (document.fullscreenElement) {
 											document.exitFullscreen().catch(console.error);
@@ -231,11 +234,34 @@
 							}
 						}
 
+						// Wrap rendered tables in an isolated keyboard-scrollable container to preserve table semantics on narrow viewports
+						const tables = container.querySelectorAll('table');
+						for (const table of tables) {
+							if (table.parentElement?.classList.contains('markdown-table-wrap')) continue;
+							const wrap = document.createElement('div');
+							wrap.className = 'markdown-table-wrap max-w-full overflow-x-auto';
+							wrap.tabIndex = 0;
+							table.parentNode?.insertBefore(wrap, table);
+							wrap.appendChild(table);
+						}
+
+						// Make horizontally scrollable code blocks keyboard-accessible (WCAG 2.1.1)
+						const codeBlocks = container.querySelectorAll('pre');
+						for (const pre of codeBlocks) {
+							if (!pre.hasAttribute('tabindex')) {
+								pre.tabIndex = 0;
+							}
+						}
+
 						// Enable task list checkboxes
 						const checkboxes =
 							container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
 						checkboxes.forEach((cb, index) => {
 							cb.removeAttribute('disabled');
+							const taskLabel = cb.parentElement?.textContent?.trim();
+							if (taskLabel && !cb.getAttribute('aria-label')) {
+								cb.setAttribute('aria-label', taskLabel);
+							}
 							cb.addEventListener('change', () => {
 								if (ontasktoggle) {
 									ontasktoggle(
@@ -268,7 +294,7 @@
 
 <div
 	bind:this={container}
-	class="prose max-w-none dark:prose-invert {className}"
+	class="prose max-w-full min-w-0 overflow-x-auto dark:prose-invert {className}"
 	data-testid="markdown-preview"
 >
 	{#if isLoading}
@@ -324,5 +350,18 @@
 	}
 	:global(.prose ul:has(> li > input[type='checkbox'])) {
 		padding-left: 1em;
+	}
+
+	/* Keep wide code blocks contained on narrow viewports */
+	:global(.prose pre) {
+		max-width: 100%;
+		overflow-x: auto;
+	}
+
+	/* Keep Mermaid controls reachable on touch devices at any width */
+	@media (hover: none) {
+		:global(.mermaid-wrapper .mermaid-toolbar) {
+			opacity: 1;
+		}
 	}
 </style>
