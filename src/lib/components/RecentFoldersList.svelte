@@ -95,26 +95,27 @@
 				<li
 					data-testid="recent-folder-row"
 					data-record-id={record.id}
-					class="flex items-center gap-3 rounded-md border border-transparent px-2 py-2 transition-colors focus-within:border-primary hover:bg-surface"
+					class="flex min-w-0 items-center gap-3 rounded-md border border-transparent px-2 py-2 transition-colors focus-within:border-primary hover:bg-surface"
 				>
 					<Folder class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
 					<button
 						type="button"
 						data-testid="recent-folder-open"
-						class="flex-1 truncate rounded text-left text-sm font-medium focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none"
+						class="min-h-11 min-w-0 flex-1 truncate rounded text-left text-sm font-medium focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none"
 						title={record.name}
 						onclick={() => void reBind(record)}
 					>
 						{record.name}
 					</button>
 					<span
-						class="shrink-0 text-xs opacity-60"
+						class="shrink-0 text-xs tabular-nums opacity-60"
 						aria-label={t('home.recentFolders.lastOpenedAgo', { label })}
 					>
 						{label}
 					</span>
 					<IconButton
 						label={t('home.recentFolders.forgetLabel', { name: record.name })}
+						class="size-11 shrink-0 sm:size-9"
 						data-testid="recent-folder-forget"
 						onclick={() => void forget(record)}
 					>

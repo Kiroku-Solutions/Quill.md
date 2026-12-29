@@ -332,27 +332,30 @@
 	></button>
 
 	<div
-		class="fixed inset-y-0 right-0 z-50 flex w-[28rem] max-w-full flex-col border-l border-border bg-background shadow-[0_0_40px_rgba(0,0,0,0.1)] transition-transform duration-[var(--motion-base)] ease-[var(--ease-out)]"
+		class="fixed top-0 right-0 z-50 flex h-dvh w-[28rem] max-w-full flex-col overscroll-contain border-l-0 border-border bg-background shadow-[0_0_40px_rgba(0,0,0,0.1)] transition-transform duration-[var(--motion-base)] ease-[var(--ease-out)] sm:border-l"
 		data-testid="settings-panel"
 		role="dialog"
 		aria-modal="true"
 		aria-label={t('settings.title')}
 	>
 		<div
-			class="flex items-center justify-between gap-3 border-b border-border px-6 py-4"
+			class="flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6 sm:py-4"
 			data-testid="settings-header"
 		>
 			<h2 class="font-display text-xl font-semibold text-foreground">{t('settings.title')}</h2>
 			<IconButton
 				label={t('settings.closeAria')}
 				onclick={() => stores.ui.closeSettings()}
+				class="size-11 sm:size-9"
 				data-testid="settings-close"
 			>
 				<X class="h-4 w-4" aria-hidden="true" />
 			</IconButton>
 		</div>
 
-		<div class="flex-1 overflow-y-auto px-4 py-4">
+		<div
+			class="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+		>
 			<section class="flex flex-col gap-2" data-testid="settings-theme">
 				<h3 class="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
 					{t('settings.themeHeading')}
@@ -365,11 +368,11 @@
 							variant={active ? 'primary' : 'secondary'}
 							size="sm"
 							onclick={() => stores.theme.setTheme(opt.id)}
-							class="flex-1"
+							class="min-h-11 flex-1 gap-1.5 px-2 sm:min-h-9 sm:px-4"
 							data-testid="settings-theme-{opt.id}"
 							aria-pressed={active}
 						>
-							<Icon class="h-4 w-4" aria-hidden="true" />
+							<Icon class="h-4 w-4 shrink-0" aria-hidden="true" />
 							<span>{opt.label}</span>
 						</Button>
 					{/each}
@@ -397,7 +400,7 @@
 							variant={active ? 'primary' : 'secondary'}
 							size="sm"
 							onclick={() => (i18n.locale = opt.id)}
-							class="flex-1"
+							class="min-h-11 flex-1 sm:min-h-9"
 							data-testid="settings-lang-{opt.id}"
 							aria-pressed={active}
 						>
@@ -416,7 +419,7 @@
 						<Badge variant="warning">{t('settings.collabUnsavedHint')}</Badge>
 					{/if}
 				</div>
-				<Card class="flex flex-col gap-4 p-4">
+				<Card compact class="flex flex-col gap-4">
 					<Checkbox
 						label={t('settings.collabEnableToggle')}
 						bind:checked={collabEnabled}
@@ -424,6 +427,7 @@
 							collabSaveStatus = null;
 						}}
 						disabled={stores.config.isReadOnly}
+						class="min-h-11"
 						data-testid="settings-collab-enable"
 					/>
 					{#if collabEnabled}
@@ -437,6 +441,7 @@
 									bind:value={collabServerUrl}
 									placeholder={t('settings.collabServerUrlPlaceholder')}
 									disabled={stores.config.isReadOnly}
+									class="min-h-11 text-base sm:text-sm"
 									data-testid="settings-collab-server"
 								/>
 							</div>
@@ -449,10 +454,11 @@
 									bind:value={collabDisplayName}
 									placeholder={t('settings.collabDisplayNamePlaceholder')}
 									disabled={stores.config.isReadOnly}
+									class="min-h-11 text-base sm:text-sm"
 									data-testid="settings-collab-name"
 								/>
 							</div>
-							<p class="text-[11px] leading-relaxed text-muted-foreground opacity-80">
+							<p class="text-xs leading-relaxed text-muted-foreground">
 								{teamMember
 									? t('settings.collabTeamProxyHint', { url: proxyWsUrl })
 									: t('settings.collabAdvisoryText')}
@@ -467,6 +473,7 @@
 							loading={collabSaving}
 							disabled={stores.config.isReadOnly || !stores.config.config || collabSaving}
 							onclick={saveCollabSettings}
+							class="min-h-11 gap-1.5 sm:min-h-9"
 							data-testid="settings-collab-save"
 						>
 							<Save class="h-3.5 w-3.5" aria-hidden="true" />
@@ -482,6 +489,7 @@
 								loading={collabTesting}
 								disabled={(!teamMember && !collabServerUrl.trim()) || collabTesting}
 								onclick={onTestCollabConnection}
+								class="min-h-11 gap-1.5 sm:min-h-9"
 								data-testid="settings-collab-test"
 							>
 								<Wifi class="h-3.5 w-3.5" aria-hidden="true" />
@@ -526,7 +534,7 @@
 			</section>
 
 			<section class="mt-6 flex flex-col gap-2" data-testid="settings-templates">
-				<div class="flex items-center justify-between">
+				<div class="flex items-center justify-between gap-2">
 					<h3
 						class="flex items-center justify-between text-[11px] font-bold tracking-widest text-muted-foreground uppercase"
 					>
@@ -536,7 +544,7 @@
 						<Button
 							variant="secondary"
 							size="sm"
-							class="h-6 px-2 text-xs"
+							class="min-h-11 px-3 text-xs sm:h-8 sm:min-h-0 sm:px-2"
 							onclick={() => {
 								editorTemplate = undefined;
 								editorOpen = true;
@@ -551,7 +559,7 @@
 					{#each stores.templates.templates as tmpl (tmpl.id)}
 						<button
 							type="button"
-							class="flex cursor-pointer items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2 text-left shadow-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+							class="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2 text-left shadow-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
 							onclick={() => {
 								editorTemplate = tmpl;
 								editorOpen = true;
@@ -560,7 +568,7 @@
 						>
 							<span class="h-3 w-3 shrink-0 rounded-full" style="background-color: {tmpl.color}"
 							></span>
-							<span class="text-sm font-medium">{tmpl.name}</span>
+							<span class="truncate text-sm font-medium">{tmpl.name}</span>
 						</button>
 					{/each}
 				</div>
@@ -570,7 +578,7 @@
 				<h3 class="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
 					{t('environments.settingsHeading')}
 				</h3>
-				<Card class="flex flex-col gap-3 p-4">
+				<Card compact class="flex flex-col gap-3">
 					<p class="text-xs leading-relaxed text-muted-foreground">
 						{t('environments.settingsDescription')}
 					</p>
@@ -582,6 +590,7 @@
 							stores.ui.closeSettings();
 							stores.ui.openEnvWizard?.();
 						}}
+						class="min-h-11 gap-1.5 sm:min-h-9"
 						data-testid="settings-open-environments"
 					>
 						<Layers class="h-4 w-4" aria-hidden="true" />
@@ -594,7 +603,7 @@
 				<h3 class="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
 					{t('deployProtection.settingsHeading')}
 				</h3>
-				<Card class="flex flex-col gap-3 p-4">
+				<Card compact class="flex flex-col gap-3">
 					<p class="text-xs leading-relaxed text-muted-foreground">
 						{t('deployProtection.settingsDescription')}
 					</p>
@@ -606,6 +615,7 @@
 							stores.view.setView('deploy');
 							stores.ui.closeSettings();
 						}}
+						class="min-h-11 gap-1.5 sm:min-h-9"
 						data-testid="settings-open-deploy"
 					>
 						<ShieldCheck class="h-4 w-4" aria-hidden="true" />
@@ -614,7 +624,7 @@
 				</Card>
 			</section>
 
-			<section class="mt-6 flex flex-col gap-3" data-testid="settings-commands">
+			<section class="mt-6 flex flex-col gap-3 overflow-x-clip" data-testid="settings-commands">
 				<h3 class="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
 					{t('settings.commandsHeading')}
 				</h3>
@@ -630,6 +640,7 @@
 							size="sm"
 							disabled={!canClearCache || clearCacheBusy}
 							onclick={onClearCache}
+							class="min-h-11 gap-1.5 sm:min-h-9"
 							data-testid="settings-clear-cache"
 						>
 							<RefreshCw
@@ -652,6 +663,7 @@
 							size="sm"
 							disabled={!localAdapter}
 							onclick={() => (emptyTrashOpen = true)}
+							class="min-h-11 gap-1.5 tabular-nums sm:min-h-9"
 							data-testid="settings-empty-trash"
 						>
 							<Trash class="h-4 w-4" aria-hidden="true" />
@@ -662,7 +674,7 @@
 						<Button
 							variant="ghost"
 							size="sm"
-							class="cursor-pointer text-error hover:bg-error/10 hover:text-error"
+							class="min-h-11 cursor-pointer gap-1.5 text-error hover:bg-error/10 hover:text-error sm:min-h-9"
 							onclick={onSignOut}
 							data-testid="settings-signout"
 						>
@@ -696,11 +708,13 @@
 {/if}
 
 {#if editorOpen}
-	<div class="fixed inset-0 z-[100] flex flex-col bg-background">
+	<div class="fixed inset-0 z-[100] flex h-dvh flex-col overscroll-contain bg-background">
 		<TopBar mode="editor" onCancel={() => (editorOpen = false)} />
 
 		<!-- Editor Body -->
-		<div class="flex-1 overflow-y-auto p-4 sm:p-8">
+		<div
+			class="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-8"
+		>
 			<TemplateEditor
 				initialTemplate={editorTemplate}
 				onsave={onSaveTemplate}

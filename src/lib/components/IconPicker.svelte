@@ -59,15 +59,16 @@
 			{@const isSelected = value === iconName}
 			<button
 				type="button"
-				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition-all duration-[var(--motion-fast)] ease-[var(--ease-out)]
+				class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-all duration-[var(--motion-fast)] ease-[var(--ease-out)] sm:h-10 sm:w-10
 					{isSelected
 					? 'scale-110 bg-primary text-primary-foreground'
 					: 'text-muted-foreground hover:scale-105 hover:bg-muted hover:text-foreground'}"
 				onclick={() => selectIcon(iconName)}
 				aria-label={iconName}
+				aria-pressed={isSelected}
 				title={iconName}
 			>
-				<IconComponent size={20} strokeWidth={isSelected ? 2.5 : 2} />
+				<IconComponent size={20} strokeWidth={isSelected ? 2.5 : 2} aria-hidden="true" />
 			</button>
 		{/each}
 	</div>

@@ -59,16 +59,16 @@
 	}
 </script>
 
-<Modal bind:open onclose={close} class="max-w-md">
+<Modal bind:open onclose={close} class="empty-trash-dialog max-w-md">
 	<div class="mb-2 flex items-start justify-between gap-3">
 		<h2 class="text-lg font-semibold">{t('emptyTrashModal.title')}</h2>
 		<button
 			type="button"
-			class="rounded-full p-1 text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none"
+			class="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none sm:size-8"
 			onclick={close}
 			aria-label={t('emptyTrashModal.closeAria')}
 		>
-			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
 				><path
 					stroke-linecap="round"
 					stroke-linejoin="round"
@@ -79,7 +79,7 @@
 		</button>
 	</div>
 
-	<p class="text-sm">
+	<p class="text-sm tabular-nums">
 		{#if count === 0}
 			{t('emptyTrashModal.alreadyEmpty')}
 		{:else}
@@ -94,7 +94,7 @@
 	<footer class="mt-4 flex items-center justify-end gap-2">
 		<button
 			type="button"
-			class="rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-50"
+			class="min-h-11 rounded-md px-4 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 sm:px-3"
 			onclick={close}
 			disabled={busy}
 		>
@@ -102,7 +102,7 @@
 		</button>
 		<button
 			type="button"
-			class="flex items-center gap-2 rounded-md bg-error px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-error focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+			class="flex min-h-11 items-center gap-2 rounded-md bg-error px-4 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-error focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 sm:px-3"
 			disabled={count === 0 || busy || !adapter}
 			aria-busy={busy || undefined}
 			onclick={() => void confirm()}
@@ -114,6 +114,7 @@
 					xmlns="http://www.w3.org/2000/svg"
 					fill="none"
 					viewBox="0 0 24 24"
+					aria-hidden="true"
 					><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
 					></circle><path
 						class="opacity-75"
@@ -126,3 +127,14 @@
 		</button>
 	</footer>
 </Modal>
+
+<style>
+	:global(dialog.empty-trash-dialog:modal) {
+		overscroll-behavior: contain;
+	}
+
+	:global(dialog.empty-trash-dialog::backdrop) {
+		overflow: hidden;
+		overscroll-behavior: contain;
+	}
+</style>

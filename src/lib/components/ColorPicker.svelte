@@ -36,16 +36,20 @@
 			{@const isSelected = value === color}
 			<button
 				type="button"
-				class="relative h-8 w-8 rounded-full transition-all duration-[var(--motion-fast)] ease-[var(--ease-out)]
+				class="relative h-11 w-11 rounded-full transition-all duration-[var(--motion-fast)] ease-[var(--ease-out)] sm:h-8 sm:w-8
 					{isSelected
 					? 'scale-110 ring-2 ring-primary ring-offset-2 ring-offset-background'
 					: 'hover:scale-110'}"
 				style="background-color: {color}"
 				onclick={() => selectColor(color)}
 				aria-label={t('common.colorLabel', { color })}
+				aria-pressed={isSelected}
 			>
 				{#if isSelected}
-					<span class="absolute inset-0 flex items-center justify-center text-white drop-shadow-md">
+					<span
+						class="absolute inset-0 flex items-center justify-center text-white drop-shadow-md"
+						aria-hidden="true"
+					>
 						<svg
 							width="14"
 							height="14"
@@ -62,11 +66,12 @@
 				{/if}
 			</button>
 		{/each}
-		<div class="ml-2 flex items-center border-l border-border pl-4">
+		<div class="flex items-center border-l border-border pl-3 sm:ml-2 sm:pl-4">
 			<input
 				type="color"
 				bind:value
-				class="h-8 w-8 cursor-pointer overflow-hidden rounded border-0 p-0"
+				class="h-11 w-11 cursor-pointer overflow-hidden rounded border-0 p-0 sm:h-8 sm:w-8"
+				aria-label={t('templateEditor.customColor')}
 				title={t('templateEditor.customColor')}
 			/>
 		</div>
