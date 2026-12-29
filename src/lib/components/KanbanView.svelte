@@ -649,7 +649,7 @@
 {#if dodModalOpen}
 	<dialog
 		bind:this={dodDialog}
-		class="fixed inset-0 m-auto max-w-[calc(100%-2rem)] rounded-xl bg-surface text-foreground shadow-xl backdrop:bg-background/80"
+		class="fixed inset-0 m-auto max-w-[calc(100%-2rem)] rounded-xl border border-border bg-surface p-0 text-foreground shadow-xl backdrop:bg-background/80"
 		oncancel={(event) => {
 			event.preventDefault();
 			cancelDoD();
@@ -657,9 +657,7 @@
 		aria-modal="true"
 		aria-labelledby="dod-title"
 	>
-		<div
-			class="flex w-[400px] max-w-full flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-xl"
-		>
+		<div class="flex w-[400px] max-w-full flex-col overflow-hidden">
 			<div class="border-b border-border px-6 py-4">
 				<h3 id="dod-title" class="text-lg font-bold text-foreground">
 					{t('kanban.dodTitle', { default: 'Definition of Done' })}
@@ -670,10 +668,12 @@
 					})}
 				</p>
 			</div>
-			<div class="max-h-[60vh] space-y-4 overflow-y-auto p-6">
+			<div class="max-h-[60vh] space-y-2 overflow-y-auto p-6 sm:space-y-4">
 				{#each dodList as dodItem, i (i)}
-					<label class="group flex cursor-pointer items-start gap-3">
-						<div class="relative mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center">
+					<label
+						class="group flex min-h-11 cursor-pointer items-center gap-3 sm:min-h-0 sm:items-start"
+					>
+						<div class="relative flex h-5 w-5 shrink-0 items-center justify-center sm:mt-0.5">
 							<input
 								type="checkbox"
 								bind:checked={dodChecks[i]}
@@ -685,6 +685,7 @@
 								viewBox="0 0 24 24"
 								stroke="currentColor"
 								stroke-width="3"
+								aria-hidden="true"
 							>
 								<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
 							</svg>
@@ -698,13 +699,15 @@
 			</div>
 			<div class="flex justify-end gap-3 border-t border-border bg-muted/20 px-6 py-4">
 				<button
-					class="rounded bg-transparent px-4 py-2 text-sm font-bold text-foreground transition-colors hover:bg-foreground/5"
+					type="button"
+					class="min-h-11 rounded bg-transparent px-4 py-2 text-sm font-bold text-foreground transition-colors hover:bg-foreground/5 sm:min-h-0"
 					onclick={cancelDoD}
 				>
 					{t('common.cancel', { default: 'Cancel' })}
 				</button>
 				<button
-					class="rounded px-4 py-2 text-sm font-bold transition-colors {dodAllChecked
+					type="button"
+					class="min-h-11 rounded px-4 py-2 text-sm font-bold transition-colors sm:min-h-0 {dodAllChecked
 						? 'bg-primary text-primary-foreground hover:bg-primary/90'
 						: 'cursor-not-allowed bg-muted text-muted-foreground'}"
 					disabled={!dodAllChecked}
@@ -912,6 +915,13 @@
 		border-radius: 0.45rem;
 		padding: 0.5rem 0.65rem;
 	}
+	dialog:modal {
+		overscroll-behavior: contain;
+	}
+	dialog::backdrop {
+		overflow: hidden;
+		overscroll-behavior: contain;
+	}
 	@media (hover: none), (max-width: 640px) {
 		.move {
 			opacity: 1;
@@ -921,7 +931,10 @@
 			top: 0;
 		}
 		.card:has(.move) .card-meta {
-			margin-right: 2rem;
+			margin-right: 2.75rem;
+		}
+		.card:has(.move) .card-title {
+			padding-right: 2.75rem;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

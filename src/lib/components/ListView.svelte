@@ -245,21 +245,21 @@
 		class="mb-2 flex items-center justify-between text-xs text-muted-foreground"
 		class:sr-only={filteredCount === total}
 	>
-		<span data-testid="list-view-count">
+		<span data-testid="list-view-count" class="tabular-nums">
 			{t('list.countPill', { filtered: filteredCount, total: total })}
 		</span>
 	</div>
 
 	<div class="overflow-x-auto rounded-xl border border-border bg-surface">
-		<table class="w-full text-left text-sm whitespace-nowrap">
+		<table class="w-full text-left text-sm md:whitespace-nowrap">
 			<thead
 				class="border-b border-border bg-foreground/3 text-xs font-semibold text-muted-foreground"
 			>
 				<tr>
-					<th aria-sort={ariaSortFor('id')} class="px-4 py-3 font-semibold">
+					<th aria-sort={ariaSortFor('id')} class="hidden px-4 py-3 font-semibold sm:table-cell">
 						<button
 							type="button"
-							class="flex items-center gap-1 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+							class="flex min-h-11 items-center gap-1 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none md:min-h-0"
 							onclick={() => toggleSort('id')}
 						>
 							{t('list.headers.id')}
@@ -267,10 +267,10 @@
 								>{/if}
 						</button>
 					</th>
-					<th aria-sort={ariaSortFor('title')}>
+					<th aria-sort={ariaSortFor('title')} class="px-4 py-3 font-semibold">
 						<button
 							type="button"
-							class="flex items-center gap-1 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+							class="flex min-h-11 items-center gap-1 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none md:min-h-0"
 							onclick={() => toggleSort('title')}
 						>
 							{t('list.headers.title')}
@@ -279,11 +279,14 @@
 								>{/if}
 						</button>
 					</th>
-					<th>{t('list.headers.type')}</th>
-					<th aria-sort={ariaSortFor('status')}>
+					<th class="hidden px-4 py-3 font-semibold md:table-cell">{t('list.headers.type')}</th>
+					<th
+						aria-sort={ariaSortFor('status')}
+						class="hidden px-4 py-3 font-semibold md:table-cell"
+					>
 						<button
 							type="button"
-							class="flex items-center gap-1 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+							class="flex min-h-11 items-center gap-1 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none md:min-h-0"
 							onclick={() => toggleSort('status')}
 						>
 							{t('list.headers.status')}
@@ -292,12 +295,15 @@
 								>{/if}
 						</button>
 					</th>
-					<th>{t('list.headers.assignee')}</th>
-					<th>{t('list.headers.labels')}</th>
-					<th aria-sort={ariaSortFor('updated_date')}>
+					<th class="hidden px-4 py-3 font-semibold md:table-cell">{t('list.headers.assignee')}</th>
+					<th class="hidden px-4 py-3 font-semibold md:table-cell">{t('list.headers.labels')}</th>
+					<th
+						aria-sort={ariaSortFor('updated_date')}
+						class="hidden px-4 py-3 font-semibold md:table-cell"
+					>
 						<button
 							type="button"
-							class="flex items-center gap-1 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+							class="flex min-h-11 items-center gap-1 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none md:min-h-0"
 							onclick={() => toggleSort('updated_date')}
 						>
 							{t('list.headers.updated')}
@@ -314,16 +320,17 @@
 					<tbody class="bg-surface-dark border-b border-border">
 						<tr>
 							<td colspan="7" class="px-4 py-2 text-sm font-bold text-foreground">
-								<div class="flex items-center justify-between">
-									<div>
+								<div class="flex items-center justify-between gap-2">
+									<div class="min-w-0 truncate">
 										{group.title}
-										<span class="ml-2 text-xs font-normal text-muted-foreground opacity-70"
+										<span
+											class="ml-2 text-xs font-normal text-muted-foreground tabular-nums opacity-70"
 											>({groupRows.length})</span
 										>
 									</div>
 									<button
 										type="button"
-										class="flex items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+										class="flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none md:min-h-0"
 										onclick={() => exportGroup(group.id)}
 										aria-label={t('common.exportGroup', { default: 'Exportar grupo' }) ??
 											'Exportar grupo'}
@@ -356,18 +363,52 @@
 									paginatedRows.findIndex((r) => r.issue.id === li.issue.id)
 								)}
 						>
-							<td class="px-4 py-3 font-mono text-xs text-muted-foreground">{displayId}</td>
 							<td
-								class="min-w-44 px-4 py-2.5 font-medium [overflow-wrap:anywhere] whitespace-normal lg:min-w-56"
-								>{li.issue.fields.title}</td
+								class="hidden px-4 py-3 font-mono text-xs text-muted-foreground tabular-nums sm:table-cell"
+								>{displayId}</td
 							>
-							<td class="px-4 py-3"
+							<td
+								class="px-4 py-3 font-medium [overflow-wrap:anywhere] whitespace-normal md:min-w-44 lg:min-w-56"
+							>
+								<span class="block">{li.issue.fields.title}</span>
+								<div
+									class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal md:hidden"
+								>
+									<span class="font-mono text-muted-foreground tabular-nums sm:hidden"
+										>{displayId}</span
+									>
+									<span
+										class="inline-flex max-w-40 items-center gap-1.5 rounded-full px-2 py-0.5 font-semibold text-foreground"
+										style:background-color={status
+											? `color-mix(in srgb, ${status.color} 18%, var(--surface))`
+											: 'var(--background)'}
+									>
+										{#if status}<span
+												class="h-1.5 w-1.5 shrink-0 rounded-full"
+												style:background-color={status.color}
+												aria-hidden="true"
+											></span>{/if}
+										<span class="truncate">{status?.name ?? li.issue.fields.status}</span>
+									</span>
+									<span
+										class="rounded bg-foreground/5 px-1.5 py-0.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+										>{li.issue.fields.issueType}</span
+									>
+									{#if userName}
+										<span class="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
+											<AssigneeAvatar name={userName} identity={userId} />
+											<span class="max-w-28 truncate">{userName}</span>
+										</span>
+									{/if}
+								</div>
+							</td>
+							<td class="hidden px-4 py-3 md:table-cell"
 								><span
 									class="rounded bg-foreground/5 px-2 py-0.5 text-[10px] font-bold tracking-widest text-muted-foreground uppercase"
 									>{li.issue.fields.issueType}</span
 								></td
 							>
-							<td class="px-4 py-3">
+							<td class="hidden px-4 py-3 md:table-cell">
 								<span
 									class="inline-flex max-w-52 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
 									style:background-color={status
@@ -385,7 +426,7 @@
 								</span>
 							</td>
 							<td
-								class="px-4 py-2.5"
+								class="hidden px-4 py-2.5 md:table-cell"
 								aria-label={userName ? undefined : t('formFields.assigneePlaceholder')}
 							>
 								<span class="inline-flex items-center gap-2">
@@ -395,7 +436,7 @@
 									{/if}
 								</span>
 							</td>
-							<td class="px-4 py-3">
+							<td class="hidden px-4 py-3 md:table-cell">
 								{#each li.issue.fields.labels as l (l)}
 									<span
 										class="mr-1 rounded border border-border px-1.5 py-0.5 text-[10px] font-bold tracking-widest text-muted-foreground uppercase"
@@ -403,7 +444,8 @@
 									>
 								{/each}
 							</td>
-							<td class="px-4 py-2.5 font-mono text-xs text-muted-foreground"
+							<td
+								class="hidden px-4 py-2.5 font-mono text-xs text-muted-foreground tabular-nums md:table-cell"
 								>{li.issue.fields.updatedDate}</td
 							>
 						</tr>
@@ -421,20 +463,22 @@
 	</div>
 
 	{#if totalPages > 1}
-		<div class="mt-4 flex items-center justify-between text-sm">
-			<span class="text-muted-foreground">
+		<div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+			<span class="text-muted-foreground tabular-nums">
 				{t('list.pageCount', { page: currentPage, total: totalPages })}
 			</span>
 			<div class="flex items-center gap-2">
 				<button
-					class="rounded-md border border-border bg-background px-3 py-1 text-foreground transition-colors hover:bg-surface disabled:opacity-50 disabled:hover:bg-background"
+					type="button"
+					class="min-h-11 rounded-md border border-border bg-background px-3 py-2 text-foreground transition-colors hover:bg-surface disabled:opacity-50 disabled:hover:bg-background md:min-h-0 md:py-1"
 					disabled={currentPage <= 1}
 					onclick={() => currentPage--}
 				>
 					{t('common.previous', { default: 'Previous' })}
 				</button>
 				<button
-					class="rounded-md border border-border bg-background px-3 py-1 text-foreground transition-colors hover:bg-surface disabled:opacity-50 disabled:hover:bg-background"
+					type="button"
+					class="min-h-11 rounded-md border border-border bg-background px-3 py-2 text-foreground transition-colors hover:bg-surface disabled:opacity-50 disabled:hover:bg-background md:min-h-0 md:py-1"
 					disabled={currentPage >= totalPages}
 					onclick={() => currentPage++}
 				>

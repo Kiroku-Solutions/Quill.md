@@ -91,12 +91,54 @@
 	);
 </script>
 
-<div class="flex flex-col gap-6 p-6">
+{#snippet storyRow(story: import('$lib/types').Issue)}
+	<button
+		type="button"
+		onclick={() => openIssue(story.id)}
+		class="flex min-h-11 w-full cursor-pointer flex-col items-start gap-2 rounded-md px-2 py-3 text-left transition-colors duration-[var(--motion-fast)] hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none sm:flex-row sm:items-center sm:justify-between sm:px-3"
+	>
+		<span class="flex w-full min-w-0 flex-1 items-center gap-2">
+			<BookOpen class="h-3.5 w-3.5 shrink-0 text-primary/70" aria-hidden="true" />
+			<span class="shrink-0 font-mono text-xs font-semibold text-muted-foreground tabular-nums"
+				>#{formatBasicIssueId(story.id, basicIds)}</span
+			>
+			<span class="min-w-0 truncate text-sm text-foreground">{story.fields.title}</span>
+		</span>
+		<span class="flex shrink-0 flex-wrap items-center gap-2 pl-5.5 sm:gap-3 sm:pl-0">
+			{#if story.customFields.story_points}
+				<span
+					class="rounded bg-muted px-2 py-0.5 text-xs font-bold text-foreground tabular-nums sm:text-[10px]"
+				>
+					{story.customFields.story_points}
+					{t('sprint.pointsUnit')}
+				</span>
+			{/if}
+			{#if story.customFields.priority}
+				<span
+					class="rounded px-1.5 py-0.5 text-xs font-bold uppercase sm:text-[10px] {story
+						.customFields.priority === 'alta' || story.customFields.priority === 'high'
+						? 'bg-error/15 text-error'
+						: story.customFields.priority === 'media' || story.customFields.priority === 'medium'
+							? 'bg-warning/25 text-foreground'
+							: 'bg-muted text-muted-foreground'}"
+				>
+					{story.customFields.priority}
+				</span>
+			{/if}
+			<span class="rounded bg-success/20 px-2 py-0.5 text-xs font-semibold text-foreground">
+				{story.fields.status}
+			</span>
+			<ChevronRight class="hidden h-4 w-4 text-muted-foreground/50 sm:block" aria-hidden="true" />
+		</span>
+	</button>
+{/snippet}
+
+<div class="flex flex-col gap-6 p-4 sm:p-6" data-testid="backlog-view">
 	<!-- Tab Bar -->
-	<div class="flex items-center gap-4 border-b border-border">
+	<div class="flex items-center gap-2 border-b border-border sm:gap-4">
 		<button
 			type="button"
-			class="-mb-[1px] cursor-pointer border-b-2 px-4 py-2 font-sans text-sm font-semibold transition-colors {activeTab ===
+			class="-mb-[1px] min-h-11 cursor-pointer border-b-2 px-4 py-2 font-sans text-sm font-semibold transition-colors sm:min-h-0 {activeTab ===
 			'epic'
 				? 'border-primary text-primary'
 				: 'border-transparent text-muted-foreground hover:text-foreground'}"
@@ -106,7 +148,7 @@
 		</button>
 		<button
 			type="button"
-			class="-mb-[1px] cursor-pointer border-b-2 px-4 py-2 font-sans text-sm font-semibold transition-colors {activeTab ===
+			class="-mb-[1px] min-h-11 cursor-pointer border-b-2 px-4 py-2 font-sans text-sm font-semibold transition-colors sm:min-h-0 {activeTab ===
 			'use-case'
 				? 'border-primary text-primary'
 				: 'border-transparent text-muted-foreground hover:text-foreground'}"
@@ -121,78 +163,39 @@
 		{#if activeTab === 'epic'}
 			{#each paginatedEpics as epic (epic.id)}
 				{@const related = getEpicStories(epic.id)}
-				<Card class="transition-all duration-[var(--motion-base)] hover:border-primary/30">
-					<div class="flex flex-col gap-4">
+				<Card
+					compact
+					class="transition-all duration-[var(--motion-base)] hover:border-primary/30 sm:p-6"
+				>
+					<div class="flex flex-col gap-3">
 						<!-- Epic Header -->
-						<!-- svelte-ignore a11y_click_events_have_key_events -->
-						<!-- svelte-ignore a11y_no_static_element_interactions -->
-						<div
-							onclick={() => openIssue(epic.id)}
-							class="flex cursor-pointer items-center justify-between border-b border-border/40 pb-3 hover:opacity-85"
-						>
-							<div class="flex items-center gap-2">
-								<span class="rounded bg-primary/10 p-1.5 text-primary">
-									<FolderOpen class="h-4 w-4" />
+						<div class="border-b border-border/40 pb-3">
+							<button
+								type="button"
+								onclick={() => openIssue(epic.id)}
+								class="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left hover:opacity-85 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none sm:min-h-0"
+							>
+								<span class="flex min-w-0 items-center gap-2">
+									<span class="shrink-0 rounded bg-primary/10 p-1.5 text-primary">
+										<FolderOpen class="h-4 w-4" aria-hidden="true" />
+									</span>
+									<span class="truncate font-display font-semibold text-foreground tabular-nums">
+										#{formatBasicIssueId(epic.id, basicIds)} · {epic.fields.title}
+									</span>
 								</span>
-								<h3 class="font-display font-semibold text-foreground">
-									#{formatBasicIssueId(epic.id, basicIds)} · {epic.fields.title}
-								</h3>
-							</div>
-							<Badge variant="primary" size="sm">{epic.fields.status}</Badge>
+								<Badge variant="primary" size="sm" class="shrink-0">{epic.fields.status}</Badge>
+							</button>
 						</div>
 
 						<!-- Stories List -->
-						<div class="flex flex-col gap-2">
+						<div class="divide-y divide-border/50">
 							{#if related.length === 0}
-								<p class="px-2 text-xs text-muted-foreground italic">
+								<p class="px-2 py-2 text-xs text-muted-foreground italic">
 									{t('backlogView.noStories')}
 								</p>
 							{:else}
 								{#each related as story (story.id)}
-									<!-- svelte-ignore a11y_click_events_have_key_events -->
-									<!-- svelte-ignore a11y_no_static_element_interactions -->
-									<div
-										onclick={() => openIssue(story.id)}
-										class="bg-surface-dark/20 hover:bg-surface-dark/40 flex cursor-pointer items-center justify-between rounded-lg border border-border/40 px-3 py-2 transition-all duration-[var(--motion-fast)] hover:border-primary/20"
-									>
-										<div class="flex items-center gap-2 truncate">
-											<BookOpen class="h-3.5 w-3.5 shrink-0 text-primary/70" />
-											<span class="shrink-0 text-xs font-semibold text-muted-foreground"
-												>#{formatBasicIssueId(story.id, basicIds)}</span
-											>
-											<span class="truncate text-sm text-foreground">{story.fields.title}</span>
-										</div>
-										<div class="flex items-center gap-3">
-											{#if story.customFields.story_points}
-												<span
-													class="rounded bg-muted px-2 py-0.5 text-[10px] font-bold text-foreground"
-												>
-													{story.customFields.story_points}
-													{t('sprint.pointsUnit')}
-												</span>
-											{/if}
-											{#if story.customFields.priority}
-												<span
-													class="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase {story
-														.customFields.priority === 'alta' ||
-													story.customFields.priority === 'high'
-														? 'bg-error/15 text-error'
-														: story.customFields.priority === 'media' ||
-															  story.customFields.priority === 'medium'
-															? 'bg-warning/15 text-warning'
-															: 'bg-muted text-muted-foreground'}"
-												>
-													{story.customFields.priority}
-												</span>
-											{/if}
-											<span
-												class="rounded bg-success/15 px-2 py-0.5 text-xs font-semibold text-success"
-											>
-												{story.fields.status}
-											</span>
-											<ChevronRight class="h-4 w-4 text-muted-foreground/50" />
-										</div>
-									</div>
+									{@render storyRow(story)}
 								{/each}
 							{/if}
 						</div>
@@ -202,78 +205,39 @@
 		{:else}
 			{#each paginatedUseCases as uc (uc.id)}
 				{@const related = getUseCaseStories(uc.id)}
-				<Card class="transition-all duration-[var(--motion-base)] hover:border-primary/30">
-					<div class="flex flex-col gap-4">
+				<Card
+					compact
+					class="transition-all duration-[var(--motion-base)] hover:border-primary/30 sm:p-6"
+				>
+					<div class="flex flex-col gap-3">
 						<!-- Use Case Header -->
-						<!-- svelte-ignore a11y_click_events_have_key_events -->
-						<!-- svelte-ignore a11y_no_static_element_interactions -->
-						<div
-							onclick={() => openIssue(uc.id)}
-							class="flex cursor-pointer items-center justify-between border-b border-border/40 pb-3 hover:opacity-85"
-						>
-							<div class="flex items-center gap-2">
-								<span class="rounded bg-primary/10 p-1.5 text-primary">
-									<FileText class="h-4 w-4" />
+						<div class="border-b border-border/40 pb-3">
+							<button
+								type="button"
+								onclick={() => openIssue(uc.id)}
+								class="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-md text-left hover:opacity-85 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none sm:min-h-0"
+							>
+								<span class="flex min-w-0 items-center gap-2">
+									<span class="shrink-0 rounded bg-primary/10 p-1.5 text-primary">
+										<FileText class="h-4 w-4" aria-hidden="true" />
+									</span>
+									<span class="truncate font-display font-semibold text-foreground tabular-nums">
+										#{formatBasicIssueId(uc.id, basicIds)} · {uc.fields.title}
+									</span>
 								</span>
-								<h3 class="font-display font-semibold text-foreground">
-									#{formatBasicIssueId(uc.id, basicIds)} · {uc.fields.title}
-								</h3>
-							</div>
-							<Badge variant="primary" size="sm">{uc.fields.status}</Badge>
+								<Badge variant="primary" size="sm" class="shrink-0">{uc.fields.status}</Badge>
+							</button>
 						</div>
 
 						<!-- Stories List -->
-						<div class="flex flex-col gap-2">
+						<div class="divide-y divide-border/50">
 							{#if related.length === 0}
-								<p class="px-2 text-xs text-muted-foreground italic">
+								<p class="px-2 py-2 text-xs text-muted-foreground italic">
 									{t('backlogView.noStories')}
 								</p>
 							{:else}
 								{#each related as story (story.id)}
-									<!-- svelte-ignore a11y_click_events_have_key_events -->
-									<!-- svelte-ignore a11y_no_static_element_interactions -->
-									<div
-										onclick={() => openIssue(story.id)}
-										class="bg-surface-dark/20 hover:bg-surface-dark/40 flex cursor-pointer items-center justify-between rounded-lg border border-border/40 px-3 py-2 transition-all duration-[var(--motion-fast)] hover:border-primary/20"
-									>
-										<div class="flex items-center gap-2 truncate">
-											<BookOpen class="h-3.5 w-3.5 shrink-0 text-primary/70" />
-											<span class="shrink-0 text-xs font-semibold text-muted-foreground"
-												>#{formatBasicIssueId(story.id, basicIds)}</span
-											>
-											<span class="truncate text-sm text-foreground">{story.fields.title}</span>
-										</div>
-										<div class="flex items-center gap-3">
-											{#if story.customFields.story_points}
-												<span
-													class="rounded bg-muted px-2 py-0.5 text-[10px] font-bold text-foreground"
-												>
-													{story.customFields.story_points}
-													{t('sprint.pointsUnit')}
-												</span>
-											{/if}
-											{#if story.customFields.priority}
-												<span
-													class="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase {story
-														.customFields.priority === 'alta' ||
-													story.customFields.priority === 'high'
-														? 'bg-error/15 text-error'
-														: story.customFields.priority === 'media' ||
-															  story.customFields.priority === 'medium'
-															? 'bg-warning/15 text-warning'
-															: 'bg-muted text-muted-foreground'}"
-												>
-													{story.customFields.priority}
-												</span>
-											{/if}
-											<span
-												class="rounded bg-success/15 px-2 py-0.5 text-xs font-semibold text-success"
-											>
-												{story.fields.status}
-											</span>
-											<ChevronRight class="h-4 w-4 text-muted-foreground/50" />
-										</div>
-									</div>
+									{@render storyRow(story)}
 								{/each}
 							{/if}
 						</div>
@@ -285,63 +249,22 @@
 		<!-- Unclassified Stories Section -->
 		{#if unparentedStories.length > 0}
 			<Card
-				class="border-dashed border-border transition-all duration-[var(--motion-base)] hover:border-primary/30"
+				compact
+				class="border-dashed border-border transition-all duration-[var(--motion-base)] hover:border-primary/30 sm:p-6"
 			>
-				<div class="flex flex-col gap-4">
+				<div class="flex flex-col gap-3">
 					<div class="flex items-center gap-2 border-b border-border/40 pb-3">
-						<span class="rounded bg-muted p-1.5 text-muted-foreground">
-							<AlertTriangle class="h-4 w-4" />
+						<span class="shrink-0 rounded bg-muted p-1.5 text-muted-foreground">
+							<AlertTriangle class="h-4 w-4" aria-hidden="true" />
 						</span>
-						<h3 class="font-display font-semibold text-muted-foreground">
+						<h3 class="truncate font-display font-semibold text-muted-foreground">
 							{t('backlogView.unparented')}
 						</h3>
 					</div>
 
-					<div class="flex flex-col gap-2">
+					<div class="divide-y divide-border/50">
 						{#each unparentedStories as story (story.id)}
-							<!-- svelte-ignore a11y_click_events_have_key_events -->
-							<!-- svelte-ignore a11y_no_static_element_interactions -->
-							<div
-								onclick={() => openIssue(story.id)}
-								class="bg-surface-dark/20 hover:bg-surface-dark/40 flex cursor-pointer items-center justify-between rounded-lg border border-border/40 px-3 py-2 transition-all duration-[var(--motion-fast)] hover:border-primary/20"
-							>
-								<div class="flex items-center gap-2 truncate">
-									<BookOpen class="h-3.5 w-3.5 shrink-0 text-primary/70" />
-									<span class="shrink-0 text-xs font-semibold text-muted-foreground"
-										>#{story.id}</span
-									>
-									<span class="truncate text-sm text-foreground">{story.fields.title}</span>
-								</div>
-								<div class="flex items-center gap-3">
-									{#if story.customFields.story_points}
-										<span
-											class="rounded bg-muted px-2 py-0.5 text-[10px] font-bold text-foreground"
-										>
-											{story.customFields.story_points}
-											{t('sprint.pointsUnit')}
-										</span>
-									{/if}
-									{#if story.customFields.priority}
-										<span
-											class="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase {story
-												.customFields.priority === 'alta' || story.customFields.priority === 'high'
-												? 'bg-error/15 text-error'
-												: story.customFields.priority === 'media' ||
-													  story.customFields.priority === 'medium'
-													? 'bg-warning/15 text-warning'
-													: 'bg-muted text-muted-foreground'}"
-										>
-											{story.customFields.priority}
-										</span>
-									{/if}
-									<span
-										class="rounded bg-success/15 px-2 py-0.5 text-xs font-semibold text-success"
-									>
-										{story.fields.status}
-									</span>
-									<ChevronRight class="h-4 w-4 text-muted-foreground/50" />
-								</div>
-							</div>
+							{@render storyRow(story)}
 						{/each}
 					</div>
 				</div>
@@ -349,20 +272,22 @@
 		{/if}
 
 		{#if totalPages > 1}
-			<div class="mt-4 flex items-center justify-between text-sm">
-				<span class="text-muted-foreground">
-					Page {currentPage} of {totalPages}
+			<div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+				<span class="text-muted-foreground tabular-nums">
+					{t('list.pageCount', { page: currentPage, total: totalPages })}
 				</span>
 				<div class="flex items-center gap-2">
 					<button
-						class="rounded-md border border-border bg-background px-3 py-1 text-foreground transition-colors hover:bg-surface disabled:opacity-50 disabled:hover:bg-background"
+						type="button"
+						class="min-h-11 rounded-md border border-border bg-background px-3 py-2 text-foreground transition-colors hover:bg-surface disabled:opacity-50 disabled:hover:bg-background sm:min-h-0 sm:py-1"
 						disabled={currentPage <= 1}
 						onclick={() => currentPage--}
 					>
 						{t('common.previous', { default: 'Previous' })}
 					</button>
 					<button
-						class="rounded-md border border-border bg-background px-3 py-1 text-foreground transition-colors hover:bg-surface disabled:opacity-50 disabled:hover:bg-background"
+						type="button"
+						class="min-h-11 rounded-md border border-border bg-background px-3 py-2 text-foreground transition-colors hover:bg-surface disabled:opacity-50 disabled:hover:bg-background sm:min-h-0 sm:py-1"
 						disabled={currentPage >= totalPages}
 						onclick={() => currentPage++}
 					>
