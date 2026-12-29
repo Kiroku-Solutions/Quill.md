@@ -161,7 +161,6 @@
 					y,
 					w,
 					h: BAR_H,
-					relations: f.relations,
 					labelX,
 					labelWidth,
 					leftLabel,
@@ -185,24 +184,6 @@
 	const bars = $derived(layout.bars);
 
 	const svgHeight = $derived(layout.height);
-	const indexed = $derived(new Map(bars.map((b) => [b.id, b])));
-
-	const arrows = $derived<readonly { d: string }[]>(
-		bars.flatMap((from) =>
-			from.relations
-				.filter((rel) => rel.type === 'blocks' || rel.type === 'depends_on')
-				.flatMap((rel) => {
-					const to = indexed.get(brandIssueId(rel.id));
-					if (!to) return [];
-					const x1 = from.x + from.w;
-					const y1 = from.y + from.h / 2;
-					const x2 = to.x;
-					const y2 = to.y + to.h / 2;
-					const cx = Math.max(x1 + 16, (x1 + x2) / 2);
-					return [{ d: `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}` }];
-				})
-		)
-	);
 
 	const axisTicks = $derived.by(() => {
 		if (!bars.length) return [];
@@ -317,19 +298,6 @@
 				width={svgWidth}
 				height={svgHeight}
 			>
-				<defs>
-					<marker
-						id={chartId + '-arrow'}
-						viewBox="0 0 10 10"
-						refX="9"
-						refY="5"
-						markerWidth="6"
-						markerHeight="6"
-						orient="auto"
-					>
-						<path d="M0 0 L10 5 L0 10 z" fill="var(--muted-foreground)" />
-					</marker>
-				</defs>
 				{#each axisTicks as tick (tick.x)}
 					<line class="grid-line" x1={tick.x} x2={tick.x} y1="34" y2={svgHeight - 4} />
 				{/each}
@@ -339,15 +307,6 @@
 						<line x1={xFor(today)} x2={xFor(today)} y1="34" y2={svgHeight - 4} />
 					</g>
 				{/if}
-				<g
-					class="pointer-events-none"
-					fill="none"
-					stroke="var(--muted-foreground)"
-					stroke-width="1"
-					marker-end={'url(#' + chartId + '-arrow)'}
-				>
-					{#each arrows as arrow, i (i)}<path d={arrow.d} />{/each}
-				</g>
 				{#each layout.headings as h (h.group)}
 					<text x={LEFT} y={h.y} class="group-heading">{h.group}</text>
 				{/each}

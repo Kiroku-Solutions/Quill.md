@@ -14,7 +14,7 @@ const issues = Array.from({ length: 10 }, (_, index) => ({
 			startDate: '2026-12-0' + ((index % 6) + 1),
 			duration: index === 9 ? null : 2,
 			status: 'open',
-			relations: []
+			relations: [] as Array<{ type: string; id: string }>
 		},
 		sections: []
 	}
@@ -110,5 +110,22 @@ describe('Gantt timeline', () => {
 		await page.getByRole('button', { name: 'Fit schedule' }).click();
 		await expect.poll(() => chart.width.baseVal.value).toBe(originalWidth);
 		expect(region.scrollLeft).toBe(0);
+	});
+
+	it('does not render dependency markers or connector paths even when issues have blocks/depends_on relations', async () => {
+		const prev0 = issues[0].issue.fields.relations;
+		const prev1 = issues[1].issue.fields.relations;
+		issues[0].issue.fields.relations = [{ type: 'blocks', id: '2' }];
+		issues[1].issue.fields.relations = [{ type: 'depends_on', id: '1' }];
+		try {
+			render(GanttView);
+			const chart = document.querySelector<SVGSVGElement>('svg[aria-roledescription]')!;
+			expect(chart.querySelectorAll('[role="button"] > rect')).toHaveLength(9);
+			expect(chart.querySelectorAll('marker')).toHaveLength(0);
+			expect(chart.querySelectorAll('path')).toHaveLength(0);
+		} finally {
+			issues[0].issue.fields.relations = prev0;
+			issues[1].issue.fields.relations = prev1;
+		}
 	});
 });
