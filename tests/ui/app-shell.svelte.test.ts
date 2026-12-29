@@ -92,6 +92,9 @@ function buildStub(opts: {
 	activeHandleName?: string;
 	view?: StoreGraph['view']['view'];
 	mobileNavOpen?: boolean;
+	isReadOnly?: boolean;
+	remoteUrl?: string | null;
+	environment?: StoreGraph['environment'];
 }): StoreGraph {
 	const integrityWarnings = Array.from({ length: opts.integrityCount }, (_, i) => ({
 		issue: { id: i + 1, integrityWarning: true }
@@ -99,8 +102,9 @@ function buildStub(opts: {
 
 	return {
 		todo: {} as unknown as StoreGraph['todo'],
+		...(opts.environment ? { environment: opts.environment } : {}),
 		mode: {
-			isReadOnly: false,
+			isReadOnly: opts.isReadOnly ?? false,
 			branchCreated: false,
 			dismissBranchCreated: () => {},
 			lastActiveFolder: null,
@@ -111,7 +115,7 @@ function buildStub(opts: {
 					: null,
 			recentHandles: [],
 			hasRemoteCredentials: false,
-			remoteUrl: null,
+			remoteUrl: (opts.remoteUrl ?? null) as StoreGraph['mode']['remoteUrl'],
 			proxyWarning: null,
 			editBranch: null,
 			providerId: null,
@@ -445,5 +449,106 @@ describe('AppShell — three-region layout', () => {
 
 		const topbar = page.getByTestId('topbar');
 		await expect.element(topbar.getByText('acme-projects')).toBeInTheDocument();
+	});
+
+	it.each([
+		[360, 800],
+		[390, 844]
+	])(
+		'keeps TopBar overflow-free and environment menu inside viewport at %ix%i',
+		async (width, height) => {
+			await page.viewport(width, height);
+			try {
+				const environments = [
+					{
+						id: 'prod',
+						name: 'Production EU',
+						path: 'prod',
+						sync_policy: 'linked_only' as const,
+						color: '#2563eb'
+					},
+					{
+						id: 'staging',
+						name: 'Staging',
+						path: 'staging',
+						sync_policy: 'metadata' as const,
+						color: '#16a34a'
+					}
+				];
+				activeStub = buildStub({
+					integrityCount: 0,
+					isReadOnly: true,
+					remoteUrl: 'https://github.com/acme/enterprise-quill-workspace',
+					environment: {
+						enabled: true,
+						environments,
+						activeEnvId: 'prod',
+						activeEnv: environments[0],
+						activeIssuesDir: '.quill.md/envs/prod/issues',
+						setActiveEnv: () => {},
+						consumePendingIssueId: () => null
+					}
+				});
+				render(AppShell, { mode: 'remote' });
+
+				const topbarEl = page.getByTestId('topbar').element();
+				expect(topbarEl.scrollWidth).toBeLessThanOrEqual(topbarEl.clientWidth);
+
+				const projectName = page.getByTestId('topbar-project-name');
+				await expect.element(projectName).toBeVisible();
+				expect(projectName.element().getBoundingClientRect().width).toBeGreaterThan(0);
+
+				await page.getByTestId('environment-switcher-trigger').click();
+				const menu = page.getByTestId('environment-switcher-menu');
+				await expect.element(menu).toBeVisible();
+				const menuRect = menu.element().getBoundingClientRect();
+				expect(menuRect.left).toBeGreaterThanOrEqual(0);
+				expect(menuRect.right).toBeLessThanOrEqual(width);
+			} finally {
+				await page.viewport(1440, 900);
+			}
+		}
+	);
+
+	it('keeps TopBar touch targets at least 44x44px on mobile (360px)', async () => {
+		await page.viewport(360, 800);
+		try {
+			activeStub = buildStub({
+				integrityCount: 0,
+				activeHandleName: 'acme-projects',
+				environment: {
+					enabled: false,
+					environments: [],
+					activeEnvId: null,
+					activeEnv: null,
+					activeIssuesDir: '.quill.md/issues',
+					setActiveEnv: () => {},
+					consumePendingIssueId: () => null
+				}
+			});
+			render(AppShell, { mode: 'local' });
+
+			const topbarEl = page.getByTestId('topbar').element();
+			expect(topbarEl.scrollWidth).toBeLessThanOrEqual(topbarEl.clientWidth);
+
+			const hamburgerRect = page
+				.getByRole('button', { name: 'Toggle mobile menu' })
+				.element()
+				.getBoundingClientRect();
+			const themeRect = page
+				.getByRole('button', { name: /dark/i })
+				.element()
+				.getBoundingClientRect();
+			const settingsRect = page.getByTestId('topbar-settings').element().getBoundingClientRect();
+
+			expect(hamburgerRect.width).toBeGreaterThanOrEqual(44);
+			expect(hamburgerRect.height).toBeGreaterThanOrEqual(44);
+			expect(themeRect.width).toBeGreaterThanOrEqual(44);
+			expect(themeRect.height).toBeGreaterThanOrEqual(44);
+			expect(settingsRect.width).toBeGreaterThanOrEqual(44);
+			expect(settingsRect.height).toBeGreaterThanOrEqual(44);
+		} finally {
+			await page.viewport(1440, 900);
+		}
 	});
 });

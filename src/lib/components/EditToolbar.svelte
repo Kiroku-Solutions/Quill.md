@@ -318,7 +318,7 @@
 	<nav
 		class={hasWorkspaceHeader
 			? 'flex flex-wrap items-center gap-x-2 gap-y-1.5'
-			: 'sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-6 py-3 backdrop-blur-xl transition-colors duration-[var(--motion-slow)]'}
+			: 'sticky top-[var(--topbar-height)] z-10 flex flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-4 py-3 backdrop-blur-xl transition-colors duration-[var(--motion-slow)] sm:px-6'}
 		class:compact-actions={compactToolbar.current}
 		data-testid="edit-toolbar"
 	>
@@ -548,7 +548,7 @@
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div class="fixed inset-0 z-30" onclick={() => (sessionMenuOpen = false)}></div>
 				<div
-					class="absolute right-0 z-40 mt-1.5 min-w-48 rounded-lg border border-border bg-surface p-1.5 shadow-lg"
+					class="absolute left-0 z-40 mt-1.5 max-w-[calc(100vw-2rem)] min-w-48 rounded-lg border border-border bg-surface p-1.5 shadow-lg sm:right-0 sm:left-auto"
 					role="menu"
 				>
 					{#if stores.mode.teamMember?.email}
@@ -622,7 +622,7 @@
 
 {#if patPromptOpen}
 	<div
-		class="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 backdrop-blur-sm"
+		class="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
 		role="dialog"
 		aria-modal="true"
 	>
@@ -642,12 +642,13 @@
 				data-testid="edit-toolbar-pat-input"
 			/>
 			<div class="flex justify-end gap-3">
-				<Button variant="ghost" size="sm" onclick={cancelRefreshPat}>
+				<Button variant="ghost" size="sm" class="min-h-11 sm:min-h-8" onclick={cancelRefreshPat}>
 					{t('common.cancel')}
 				</Button>
 				<Button
 					variant="primary"
 					size="sm"
+					class="min-h-11 sm:min-h-8"
 					disabled={promptPat.trim() === '' || refreshing}
 					onclick={submitRefreshPat}
 					data-testid="edit-toolbar-pat-submit"

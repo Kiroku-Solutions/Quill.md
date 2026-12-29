@@ -12,7 +12,7 @@
 
 <button
 	type="button"
-	class="rounded-md p-2 text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none"
+	class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-2 text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none sm:min-h-0 sm:min-w-0"
 	onclick={toggle}
 	aria-label={theme.theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark')}
 >

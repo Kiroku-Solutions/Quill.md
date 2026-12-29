@@ -78,11 +78,11 @@
 		{disabled}
 		aria-label={t('environments.switcher.ariaLabel')}
 		data-testid="environment-switcher-enable"
-		class="inline-flex h-8 items-center gap-1.5 rounded-pill border border-dashed border-border bg-transparent px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+		class="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-pill border border-dashed border-border bg-transparent px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:min-h-0 sm:min-w-0 sm:px-3"
 		onclick={handleOpenWizard}
 	>
 		<Plus class="h-3.5 w-3.5" aria-hidden="true" />
-		<span>{t('environments.switcher.enable')}</span>
+		<span class="hidden sm:inline">{t('environments.switcher.enable')}</span>
 	</button>
 {:else}
 	<div class="relative" bind:this={containerEl} data-testid="environment-switcher">
@@ -93,7 +93,7 @@
 			aria-haspopup={menuHasPopup}
 			aria-expanded={menuOpen}
 			data-testid="environment-switcher-trigger"
-			class="inline-flex h-8 items-center gap-2 rounded-pill border border-border bg-surface px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+			class="inline-flex min-h-11 items-center gap-1.5 rounded-pill border border-border bg-surface px-2.5 text-xs font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:min-h-0 sm:gap-2 sm:px-3"
 			onclick={toggleMenu}
 		>
 			<span
@@ -101,7 +101,7 @@
 				style="background-color: {activeEnv?.color ?? '#2563eb'};"
 				aria-hidden="true"
 			></span>
-			<span class="max-w-32 truncate">
+			<span class="max-w-20 truncate sm:max-w-32">
 				{activeEnv?.name ?? t('environments.switcher.select')}
 			</span>
 			<Layers class="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -112,7 +112,7 @@
 				role="menu"
 				aria-label={t('environments.switcher.ariaLabel')}
 				data-testid="environment-switcher-menu"
-				class="absolute left-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-border bg-background p-1.5 shadow-lg"
+				class="absolute right-0 z-50 mt-2 w-60 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-border bg-background p-1.5 shadow-lg sm:w-64"
 			>
 				<div class="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
 					{#each environments as env (env.id)}
@@ -122,7 +122,7 @@
 							role="menuitemradio"
 							aria-checked={isActive}
 							data-testid="environment-option-{env.id}"
-							class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors {isActive
+							class="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors sm:min-h-0 {isActive
 								? 'bg-primary/10 text-foreground'
 								: 'text-foreground hover:bg-muted/70'}"
 							onclick={() => handleSelect(env.id)}
@@ -158,7 +158,7 @@
 						type="button"
 						role="menuitem"
 						data-testid="environment-switcher-manage"
-						class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+						class="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-primary transition-colors hover:bg-primary/10 sm:min-h-0"
 						onclick={handleOpenWizard}
 					>
 						<Settings class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

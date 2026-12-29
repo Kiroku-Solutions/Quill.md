@@ -146,16 +146,17 @@
 	data-testid="topbar"
 	{inert}
 	aria-label={t('topbar.ariaLabel')}
-	class="sticky top-0 z-30 flex h-[var(--topbar-height)] w-full items-center justify-between gap-3 border-b border-border px-4 md:px-6 {isGraphWorkspace
+	class="sticky top-0 z-30 flex h-[var(--topbar-height)] w-full items-center justify-between gap-2 border-b border-border px-3 sm:gap-3 sm:px-4 md:px-6 {isGraphWorkspace
 		? 'bg-background/90 shadow-sm backdrop-blur-md transition-colors duration-[var(--motion-slow)]'
 		: 'bg-background'}"
 >
-	<div class="flex flex-1 items-center gap-3 overflow-hidden">
+	<div class="flex min-w-0 flex-1 items-center gap-2 overflow-hidden sm:gap-3">
 		{#if mode === 'local' || mode === 'remote'}
-			<div class="mr-1 -ml-2 flex-shrink-0 {stores.ui.sidebarCollapsed ? '' : 'md:hidden'}">
+			<div class="-ml-2 flex-shrink-0 sm:mr-1 {stores.ui.sidebarCollapsed ? '' : 'md:hidden'}">
 				<IconButton
 					label={t('topbar.toggleMobileNav')}
 					id="workspace-menu-toggle"
+					class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
 					aria-controls="workspace-sidebar"
 					aria-expanded={stores.ui.mobileNavOpen}
 					onclick={() => {
@@ -204,7 +205,7 @@
 		{/if}
 	</div>
 
-	<div class="flex shrink-0 items-center gap-2">
+	<div class="flex shrink-0 items-center gap-1 sm:gap-2">
 		{#if (mode === 'local' || mode === 'remote') && stores.environment}
 			<EnvironmentSwitcher
 				enabled={stores.environment.enabled}
@@ -217,9 +218,16 @@
 		{/if}
 
 		{#if !isGraphWorkspace && (mode === 'home' || mode === 'local')}
-			<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-foreground"
+			<span
+				class="{mode === 'local'
+					? 'hidden sm:inline-flex'
+					: 'inline-flex'} rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-foreground"
 				>{badge.label}</span
 			>
+		{:else if mode === 'local' || mode === 'remote'}
+			<span class="hidden sm:inline-flex">
+				<Badge variant={badge.variant} size="sm">{badge.label}</Badge>
+			</span>
 		{:else}
 			<Badge variant={badge.variant} size="sm">{badge.label}</Badge>
 		{/if}
@@ -228,9 +236,14 @@
 
 		<ThemeToggle />
 
-		<Tooltip text={t('topbar.settingsTooltip')} position="bottom">
+		<Tooltip
+			text={t('topbar.settingsTooltip')}
+			position="bottom"
+			class="[&>span]:hidden sm:[&>span]:right-0 sm:[&>span]:left-auto sm:[&>span]:block sm:[&>span]:translate-x-0"
+		>
 			<IconButton
 				label={t('topbar.openSettings')}
+				class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
 				onclick={toggleSettings}
 				data-testid="topbar-settings"
 			>

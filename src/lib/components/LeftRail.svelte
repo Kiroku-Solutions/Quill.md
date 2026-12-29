@@ -199,7 +199,7 @@
 	{#if warningCount > 0 && firstWarningId !== null}
 		<button
 			type="button"
-			class="mt-4 flex w-full cursor-pointer items-center justify-start gap-2 rounded-md border border-warning/20 bg-warning/10 px-3 py-2 text-sm font-semibold text-warning transition-colors hover:bg-warning/20 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-inset"
+			class="mt-4 flex min-h-11 w-full cursor-pointer items-center justify-start gap-2 rounded-md border border-warning/20 bg-warning/10 px-3 py-2 text-sm font-semibold text-warning transition-colors hover:bg-warning/20 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-inset md:min-h-0"
 			onclick={reviewFirstWarning}
 			aria-label={t('leftrail.integrityReview', { n: warningCount })}
 		>
