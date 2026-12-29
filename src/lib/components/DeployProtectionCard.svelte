@@ -109,24 +109,26 @@
 
 <section
 	class={variant === 'page'
-		? 'mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-8'
-		: 'px-4 pt-4 sm:px-6'}
+		? 'mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6 px-4 py-6 sm:px-8'
+		: 'min-w-0 px-4 pt-4 sm:px-6'}
 	data-testid={variant === 'banner' ? 'deploy-protection-banner' : 'deploy-protection-view'}
 >
-	<Card class="flex flex-col gap-5 !p-5 sm:!p-6">
-		<div class="flex items-start justify-between gap-4">
-			<div class="flex items-start gap-3">
-				<div class="mt-0.5 rounded-lg bg-primary/10 p-2.5 text-primary">
+	<Card compact class="flex min-w-0 flex-col gap-5 sm:!p-6">
+		<div class="flex min-w-0 items-start justify-between gap-3 sm:gap-4">
+			<div class="flex min-w-0 items-start gap-3">
+				<div class="mt-0.5 shrink-0 rounded-lg bg-primary/10 p-2.5 text-primary">
 					<ShieldCheck class="h-5 w-5" aria-hidden="true" />
 				</div>
 				<div class="min-w-0">
 					<div class="flex flex-wrap items-center gap-2">
 						{#if variant === 'banner'}
-							<Badge variant="success">{t('deployProtection.branchCreatedBadge')}</Badge>
+							<Badge variant="success" class="border border-success/40 !text-foreground"
+								>{t('deployProtection.branchCreatedBadge')}</Badge
+							>
 						{/if}
-						<Badge variant="ghost">
-							<GitBranch class="h-3 w-3" aria-hidden="true" />
-							<span>{t('deployProtection.targetBranchLabel')}: {branch}</span>
+						<Badge variant="ghost" class="max-w-full gap-1">
+							<GitBranch class="h-3 w-3 shrink-0" aria-hidden="true" />
+							<span class="truncate">{t('deployProtection.targetBranchLabel')}: {branch}</span>
 						</Badge>
 					</div>
 					<h2
@@ -148,6 +150,7 @@
 				<IconButton
 					label={t('common.close')}
 					onclick={ondismiss}
+					class="size-11 shrink-0 sm:size-9"
 					data-testid="deploy-protection-dismiss-icon"
 				>
 					<X class="h-4 w-4" aria-hidden="true" />
@@ -162,6 +165,7 @@
 				size="sm"
 				role="tab"
 				aria-selected={provider === 'vercel'}
+				class="min-h-11 gap-1.5 sm:min-h-9"
 				onclick={() => selectProvider('vercel')}
 				data-testid="deploy-provider-vercel"
 			>
@@ -173,6 +177,7 @@
 				size="sm"
 				role="tab"
 				aria-selected={provider === 'cloudflare'}
+				class="min-h-11 gap-1.5 sm:min-h-9"
 				onclick={() => selectProvider('cloudflare')}
 				data-testid="deploy-provider-cloudflare"
 			>
@@ -182,23 +187,27 @@
 		</div>
 
 		<!-- Provider-specific instructions + auto-generate -->
-		<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-			<div class="flex flex-col gap-3 rounded-xl border border-border bg-muted/20 p-4">
+		<div class="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
+			<div
+				class="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-muted/20 p-3 sm:p-4"
+			>
 				<h3 class="text-xs font-bold tracking-widest text-muted-foreground uppercase">
 					{t('deployProtection.manualStepsHeading')}
 				</h3>
 
 				{#if provider === 'vercel'}
-					<ol class="flex flex-col gap-3 text-sm leading-relaxed text-foreground">
-						<li>
+					<ol class="flex min-w-0 flex-col gap-3 text-sm leading-relaxed text-foreground">
+						<li class="min-w-0">
 							<p>{t('deployProtection.vercelStep1')}</p>
-							<div class="relative mt-2">
+							<div class="relative mt-2 min-w-0">
+								<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 								<pre
-									class="overflow-x-auto rounded-lg border border-border bg-background p-3 pr-16 font-mono text-xs text-foreground">{vercelJsonPreview}</pre>
+									tabindex="0"
+									class="overflow-x-auto rounded-lg border border-border bg-background p-3 pt-14 font-mono text-xs text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none sm:pt-3 sm:pr-20">{vercelJsonPreview}</pre>
 								<Button
 									variant="ghost"
 									size="sm"
-									class="absolute top-2 right-2 !h-7 !px-2 text-xs"
+									class="absolute top-2 right-2 min-h-11 gap-1 !px-3 text-xs sm:!h-7 sm:min-h-0 sm:!px-2"
 									onclick={() => copyText('vercel-json', vercelJsonPreview)}
 								>
 									{#if copiedKey === 'vercel-json'}
@@ -211,15 +220,17 @@
 								</Button>
 							</div>
 						</li>
-						<li>
+						<li class="min-w-0">
 							<p>{t('deployProtection.vercelStep2')}</p>
-							<div class="relative mt-2">
+							<div class="relative mt-2 min-w-0">
+								<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 								<pre
-									class="overflow-x-auto rounded-lg border border-border bg-background p-3 pr-16 font-mono text-xs text-foreground">{vercelCommand}</pre>
+									tabindex="0"
+									class="overflow-x-auto rounded-lg border border-border bg-background p-3 pt-14 font-mono text-xs text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none sm:pt-3 sm:pr-20">{vercelCommand}</pre>
 								<Button
 									variant="ghost"
 									size="sm"
-									class="absolute top-2 right-2 !h-7 !px-2 text-xs"
+									class="absolute top-2 right-2 min-h-11 gap-1 !px-3 text-xs sm:!h-7 sm:min-h-0 sm:!px-2"
 									onclick={() => copyText('vercel-cmd', vercelCommand)}
 								>
 									{#if copiedKey === 'vercel-cmd'}
@@ -234,18 +245,20 @@
 						</li>
 					</ol>
 				{:else}
-					<ol class="flex flex-col gap-3 text-sm leading-relaxed text-foreground">
-						<li>{t('deployProtection.cloudflareStep1')}</li>
-						<li>{t('deployProtection.cloudflareStep2')}</li>
-						<li>
+					<ol class="flex min-w-0 flex-col gap-3 text-sm leading-relaxed text-foreground">
+						<li class="min-w-0">{t('deployProtection.cloudflareStep1')}</li>
+						<li class="min-w-0">{t('deployProtection.cloudflareStep2')}</li>
+						<li class="min-w-0">
 							<p>{t('deployProtection.cloudflareStep3')}</p>
-							<div class="relative mt-2">
+							<div class="relative mt-2 min-w-0">
+								<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 								<pre
-									class="overflow-x-auto rounded-lg border border-border bg-background p-3 pr-16 font-mono text-xs text-foreground">{cloudflareCommand}</pre>
+									tabindex="0"
+									class="overflow-x-auto rounded-lg border border-border bg-background p-3 pt-14 font-mono text-xs text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none sm:pt-3 sm:pr-20">{cloudflareCommand}</pre>
 								<Button
 									variant="ghost"
 									size="sm"
-									class="absolute top-2 right-2 !h-7 !px-2 text-xs"
+									class="absolute top-2 right-2 min-h-11 gap-1 !px-3 text-xs sm:!h-7 sm:min-h-0 sm:!px-2"
 									onclick={() => copyText('cf-cmd', cloudflareCommand)}
 								>
 									{#if copiedKey === 'cf-cmd'}
@@ -263,9 +276,9 @@
 			</div>
 
 			<div
-				class="flex flex-col justify-between gap-4 rounded-xl border border-border bg-surface p-4"
+				class="flex min-w-0 flex-col justify-between gap-4 rounded-xl border border-border bg-surface p-3 sm:p-4"
 			>
-				<div class="flex flex-col gap-3">
+				<div class="flex min-w-0 flex-col gap-3">
 					<h3 class="text-xs font-bold tracking-widest text-muted-foreground uppercase">
 						{t('deployProtection.autoGenerateHeading')}
 					</h3>
@@ -276,13 +289,15 @@
 					</p>
 
 					{#if provider === 'cloudflare'}
-						<div class="relative">
+						<div class="relative min-w-0">
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 							<pre
-								class="overflow-x-auto rounded-lg border border-border bg-background p-3 pr-16 font-mono text-xs text-foreground">{cloudflareScriptPreview}</pre>
+								tabindex="0"
+								class="overflow-x-auto rounded-lg border border-border bg-background p-3 pt-14 font-mono text-xs text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none sm:pt-3 sm:pr-20">{cloudflareScriptPreview}</pre>
 							<Button
 								variant="ghost"
 								size="sm"
-								class="absolute top-2 right-2 !h-7 !px-2 text-xs"
+								class="absolute top-2 right-2 min-h-11 gap-1 !px-3 text-xs sm:!h-7 sm:min-h-0 sm:!px-2"
 								onclick={() => copyText('cf-script', cloudflareScriptPreview)}
 							>
 								{#if copiedKey === 'cf-script'}
@@ -307,15 +322,16 @@
 					{/if}
 				</div>
 
-				<div class="flex flex-col gap-2">
+				<div class="flex min-w-0 flex-col gap-2">
 					<Button
 						variant="primary"
 						disabled={!canWrite || busy}
 						loading={busy}
+						class="!h-auto min-h-11 gap-2 py-2.5 text-center"
 						onclick={generateConfig}
 						data-testid="deploy-protection-generate"
 					>
-						<Sparkles class="h-4 w-4" aria-hidden="true" />
+						<Sparkles class="h-4 w-4 shrink-0" aria-hidden="true" />
 						<span>
 							{#if busy}
 								{provider === 'vercel'
@@ -333,7 +349,7 @@
 						<div class="mt-1 flex flex-wrap items-center justify-between gap-2 pt-1">
 							<button
 								type="button"
-								class="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-primary hover:underline"
+								class="inline-flex min-h-11 cursor-pointer items-center gap-1 py-2 text-xs font-medium text-primary hover:underline sm:min-h-9"
 								onclick={openFullView}
 								data-testid="deploy-protection-open-full"
 							>
@@ -344,6 +360,7 @@
 								<Button
 									variant="ghost"
 									size="sm"
+									class="min-h-11 sm:min-h-9"
 									onclick={ondismiss}
 									data-testid="deploy-protection-dismiss"
 								>
