@@ -318,7 +318,7 @@
 	<nav
 		class={hasWorkspaceHeader
 			? 'flex flex-wrap items-center gap-x-2 gap-y-1.5'
-			: 'sticky top-[var(--topbar-height)] z-10 flex flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-4 py-3 backdrop-blur-xl transition-colors duration-[var(--motion-slow)] sm:px-6'}
+			: 'sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-4 py-3 backdrop-blur-xl transition-colors duration-[var(--motion-slow)] sm:px-6'}
 		class:compact-actions={compactToolbar.current}
 		data-testid="edit-toolbar"
 	>

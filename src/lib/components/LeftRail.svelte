@@ -104,7 +104,7 @@
 	role={modal ? 'dialog' : undefined}
 	aria-modal={modal || undefined}
 	aria-label={t('leftrail.ariaLabel')}
-	class="fixed top-0 bottom-0 left-0 z-50 flex h-dvh w-[min(var(--leftrail-width),calc(100vw-2rem))] shrink-0 flex-col gap-1 overflow-x-hidden overflow-y-auto overscroll-contain border-r border-border bg-surface px-3 py-4 transition-transform duration-[var(--motion-base)] ease-out md:sticky md:top-[var(--topbar-height)] md:z-20 md:h-[calc(100vh-var(--topbar-height))] {mobileOpen
+	class="fixed top-0 bottom-0 left-0 z-50 flex h-dvh w-[min(var(--leftrail-width),calc(100vw-2rem))] shrink-0 flex-col gap-1 overflow-x-hidden overflow-y-auto overscroll-contain border-r border-border bg-surface px-3 py-4 transition-transform duration-[var(--motion-base)] ease-out md:sticky md:top-0 md:z-20 md:h-full {mobileOpen
 		? 'translate-x-0 shadow-2xl'
 		: '-translate-x-full md:shadow-none'} {stores.ui.sidebarCollapsed
 		? 'md:hidden'

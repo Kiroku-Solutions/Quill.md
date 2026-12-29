@@ -50,11 +50,17 @@
 	});
 </script>
 
-<div class="flex h-full flex-col">
+<div class="flex h-full min-h-0 flex-col">
 	<FilterUrlSync />
 	<EditToolbar />
 
-	<div class="flex-1 overflow-y-auto {stores.view.view === 'graph' ? '' : 'pb-12'}">
+	<div
+		class="min-h-0 flex-1 overflow-y-auto {['graph', 'wiki', 'adr', 'todo'].includes(
+			stores.view.view
+		)
+			? ''
+			: 'pb-12'}"
+	>
 		{#if stores.view.view === 'list'}
 			<ListView />
 		{:else if stores.view.view === 'kanban'}

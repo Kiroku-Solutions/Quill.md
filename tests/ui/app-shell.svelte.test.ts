@@ -36,6 +36,7 @@ import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import AppShell from '../../src/lib/components/AppShell.svelte';
+import EditToolbar from '../../src/lib/components/EditToolbar.svelte';
 import type { ShellMode } from '../../src/lib/components/TopBar.svelte';
 import type { StoreGraph } from '../../src/lib/state/context.ts';
 import { createViewStore } from '../../src/lib/state/view.svelte.ts';
@@ -551,4 +552,42 @@ describe('AppShell — three-region layout', () => {
 			await page.viewport(1440, 900);
 		}
 	});
+
+	it.each(['graph', 'backlog'] as const)(
+		'places EditToolbar flush below TopBar with zero gap and full remaining canvas height in %s view at 390x844',
+		async (view) => {
+			await page.viewport(390, 844);
+			try {
+				activeStub = buildStub({
+					integrityCount: 0,
+					view,
+					activeHandleName: 'acme-projects'
+				});
+				render(AppShell, { mode: 'local' });
+
+				const mainCanvas = page.getByTestId('main-canvas').element();
+				const pageWrapper = document.createElement('div');
+				pageWrapper.className = 'flex h-full min-h-0 flex-col';
+				mainCanvas.appendChild(pageWrapper);
+
+				render(EditToolbar, { target: pageWrapper });
+
+				const contentCanvas = document.createElement('div');
+				contentCanvas.className = 'min-h-0 flex-1 overflow-y-auto';
+				contentCanvas.dataset.testid = 'content-canvas';
+				pageWrapper.appendChild(contentCanvas);
+
+				const topbarRect = page.getByTestId('topbar').element().getBoundingClientRect();
+				const toolbarRect = page.getByTestId('edit-toolbar').element().getBoundingClientRect();
+				const canvasRect = contentCanvas.getBoundingClientRect();
+
+				expect(Math.abs(toolbarRect.top - topbarRect.bottom)).toBeLessThanOrEqual(1);
+				expect(Math.abs(canvasRect.top - toolbarRect.bottom)).toBeLessThanOrEqual(1);
+				expect(canvasRect.height).toBeGreaterThan(0);
+				expect(Math.abs(canvasRect.bottom - 844)).toBeLessThanOrEqual(1);
+			} finally {
+				await page.viewport(1440, 900);
+			}
+		}
+	);
 });

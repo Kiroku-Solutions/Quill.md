@@ -45,7 +45,7 @@
 	});
 </script>
 
-<div class="flex h-full flex-col">
+<div class="flex h-full min-h-0 flex-col">
 	<FilterUrlSync />
 	<EditToolbar />
 	{#if stores.mode.teamMember}
@@ -54,7 +54,13 @@
 		{/key}
 	{/if}
 
-	<div class="flex-1 overflow-y-auto {stores.view.view === 'graph' ? '' : 'pb-12'}">
+	<div
+		class="min-h-0 flex-1 overflow-y-auto {['graph', 'wiki', 'adr', 'todo'].includes(
+			stores.view.view
+		)
+			? ''
+			: 'pb-12'}"
+	>
 		{#if stores.mode.branchCreated && stores.view.view !== 'deploy'}
 			<DeployProtectionCard variant="banner" ondismiss={() => stores.mode.dismissBranchCreated()} />
 		{/if}

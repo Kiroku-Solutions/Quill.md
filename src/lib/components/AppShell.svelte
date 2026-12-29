@@ -47,12 +47,14 @@
 </script>
 
 <div
-	class="flex min-h-screen flex-col bg-background font-sans text-foreground selection:bg-primary/20 selection:text-foreground"
+	class="flex {showLeftRail
+		? 'h-dvh overflow-hidden'
+		: 'min-h-dvh'} flex-col bg-background font-sans text-foreground selection:bg-primary/20 selection:text-foreground"
 >
 	<TopBar {mode} inert={mobileWorkspaceOpen} />
 
 	{#if showLeftRail}
-		<div class="flex flex-1">
+		<div class="flex min-h-0 flex-1">
 			<LeftRail modal={mobileWorkspaceOpen} inert={isNarrow.current && !mobileWorkspaceOpen} />
 			<main
 				id="main-canvas"
