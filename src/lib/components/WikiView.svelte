@@ -10,6 +10,7 @@
 	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
 	import Lock from '@lucide/svelte/icons/lock';
 	import Download from '@lucide/svelte/icons/download';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import { untrack } from 'svelte';
 	import { saveDocument, parseDocumentFile } from '$lib/services/document-saver';
 	import type { WritableDirectoryAdapter } from '$lib/adapters/directory-adapter';
@@ -61,6 +62,16 @@
 		} catch {
 			error = `Failed to read file ${name}`;
 		}
+	}
+
+	function clearSelection() {
+		selectedFile = null;
+		fileContent = '';
+		originalContent = '';
+		documentId = '';
+		isImmutable = false;
+		integrityWarning = false;
+		error = null;
 	}
 
 	function exportCurrent() {
@@ -214,12 +225,15 @@
 </script>
 
 <div
-	class="flex min-w-0 flex-col gap-4 p-3 sm:p-6 lg:h-full lg:min-h-0 lg:flex-row lg:gap-6"
+	class="flex h-full min-h-0 w-full min-w-0 flex-col p-3 sm:p-6 lg:flex-row lg:gap-6"
 	data-testid="wiki-view"
 >
 	<!-- Left Sidebar: File List -->
 	<div
-		class="flex max-h-56 w-full min-w-0 shrink-0 flex-col gap-3 overflow-y-auto lg:max-h-none lg:w-64 lg:pr-2"
+		data-testid="wiki-list-pane"
+		class="{selectedFile
+			? 'hidden lg:flex'
+			: 'flex'} min-h-0 w-full min-w-0 flex-1 flex-col gap-3 overflow-y-auto lg:w-64 lg:flex-none lg:shrink-0 lg:pr-2"
 	>
 		<div class="flex items-center justify-between border-b border-border pb-3">
 			<h3 class="text-xs font-bold tracking-wider text-muted-foreground uppercase">
@@ -278,76 +292,92 @@
 
 	<!-- Right Workspace: Editor / Preview -->
 	<div
-		class="flex min-w-0 flex-1 flex-col gap-4 lg:overflow-y-auto lg:border-l lg:border-border lg:pl-6"
+		data-testid="wiki-editor-pane"
+		class="{selectedFile
+			? 'flex'
+			: 'hidden lg:flex'} min-h-0 w-full min-w-0 flex-1 flex-col gap-4 overflow-y-auto lg:border-l lg:border-border lg:pl-6"
 	>
 		{#if selectedFile}
 			<div
-				class="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-3 sm:p-5"
+				class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 rounded-xl border border-border bg-surface p-3 sm:p-5"
 			>
-				<div class="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-					<h2
-						class="flex min-w-0 flex-wrap items-center gap-2 font-display text-xl font-bold text-foreground"
-					>
-						<span class="min-w-0 [overflow-wrap:anywhere]">{selectedFile}</span>
-						{#if isImmutable}
-							<span
-								class="flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary"
-							>
-								<Lock class="size-3" />
-								{t('common.immutable', { default: 'Immutable' })}
-							</span>
-						{/if}
-					</h2>
-					<div class="flex min-w-0 flex-wrap items-center gap-2">
-						<div class="flex rounded-md border border-border bg-background p-1 text-sm">
-							<button
-								type="button"
-								class="min-h-11 min-w-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 lg:min-w-0 {activeTab ===
-								'write'
-									? 'bg-surface font-medium text-foreground shadow-sm'
-									: 'text-muted-foreground hover:text-foreground'}"
-								onclick={() => (activeTab = 'write')}
-							>
-								{t('editor.tabs.write', { default: 'Write' })}
-							</button>
-							<button
-								type="button"
-								class="min-h-11 min-w-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 lg:min-w-0 {activeTab ===
-								'preview'
-									? 'bg-surface font-medium text-foreground shadow-sm'
-									: 'text-muted-foreground hover:text-foreground'}"
-								onclick={() => (activeTab = 'preview')}
-							>
-								{t('editor.tabs.preview', { default: 'Preview' })}
-							</button>
-						</div>
-						<Button
-							variant="outline"
-							onclick={exportCurrent}
-							class="flex items-center gap-2 border-primary/20 text-primary hover:bg-primary/10"
+				<div class="flex flex-col gap-3 border-b border-border pb-4">
+					<div class="flex items-center lg:hidden">
+						<button
+							type="button"
+							data-testid="wiki-back-to-list"
+							class="inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+							onclick={clearSelection}
 						>
-							<Download class="h-4 w-4" />
-							{t('common.export', { default: 'Exportar' })}
-						</Button>
-						{#if canEdit}
+							<ChevronLeft class="h-4 w-4 shrink-0" />
+							<span>{t('common.back', { default: 'Back' })}</span>
+						</button>
+					</div>
+					<div class="flex flex-wrap items-center justify-between gap-4">
+						<h2
+							class="flex min-w-0 flex-wrap items-center gap-2 font-display text-xl font-bold text-foreground"
+						>
+							<span class="min-w-0 [overflow-wrap:anywhere]">{selectedFile}</span>
+							{#if isImmutable}
+								<span
+									class="flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary"
+								>
+									<Lock class="size-3" />
+									{t('common.immutable', { default: 'Immutable' })}
+								</span>
+							{/if}
+						</h2>
+						<div class="flex min-w-0 flex-wrap items-center gap-2">
+							<div class="flex rounded-md border border-border bg-background p-1 text-sm">
+								<button
+									type="button"
+									class="min-h-11 min-w-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 lg:min-w-0 {activeTab ===
+									'write'
+										? 'bg-surface font-medium text-foreground shadow-sm'
+										: 'text-muted-foreground hover:text-foreground'}"
+									onclick={() => (activeTab = 'write')}
+								>
+									{t('editor.tabs.write', { default: 'Write' })}
+								</button>
+								<button
+									type="button"
+									class="min-h-11 min-w-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 lg:min-w-0 {activeTab ===
+									'preview'
+										? 'bg-surface font-medium text-foreground shadow-sm'
+										: 'text-muted-foreground hover:text-foreground'}"
+									onclick={() => (activeTab = 'preview')}
+								>
+									{t('editor.tabs.preview', { default: 'Preview' })}
+								</button>
+							</div>
 							<Button
 								variant="outline"
-								onclick={lockDocument}
+								onclick={exportCurrent}
 								class="flex items-center gap-2 border-primary/20 text-primary hover:bg-primary/10"
 							>
-								<Lock class="h-4 w-4" />
-								{t('common.lock', { default: 'Lock Document' })}
+								<Download class="h-4 w-4" />
+								{t('common.export', { default: 'Exportar' })}
 							</Button>
-							<Button
-								variant="primary"
-								disabled={!isDirty}
-								onclick={save}
-								class="flex items-center gap-2"
-							>
-								<Check class="h-4 w-4" />
-								{t('common.save', { default: 'Save' })}
-							</Button>
-						{/if}
+							{#if canEdit}
+								<Button
+									variant="outline"
+									onclick={lockDocument}
+									class="flex items-center gap-2 border-primary/20 text-primary hover:bg-primary/10"
+								>
+									<Lock class="h-4 w-4" />
+									{t('common.lock', { default: 'Lock Document' })}
+								</Button>
+								<Button
+									variant="primary"
+									disabled={!isDirty}
+									onclick={save}
+									class="flex items-center gap-2"
+								>
+									<Check class="h-4 w-4" />
+									{t('common.save', { default: 'Save' })}
+								</Button>
+							{/if}
+						</div>
 					</div>
 				</div>
 
@@ -362,10 +392,10 @@
 					<div class="rounded-md bg-error/10 p-3 text-sm text-error">{error}</div>
 				{/if}
 
-				<div class="min-h-[400px] min-w-0 flex-1 overflow-x-auto">
+				<div class="min-h-0 min-w-0 flex-1 overflow-x-auto">
 					{#if activeTab === 'write'}
 						<CodeMirrorEditor
-							class="h-full min-h-[400px] w-full text-base sm:text-sm"
+							class="h-full min-h-[300px] w-full text-base sm:text-sm"
 							value={fileContent}
 							onchange={(newValue) => (fileContent = newValue)}
 							readonly={!canEdit}

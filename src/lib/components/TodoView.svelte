@@ -8,15 +8,22 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import Download from '@lucide/svelte/icons/download';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import { untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import type { WritableDirectoryAdapter } from '$lib/adapters/directory-adapter';
 
 	const { mode, todo, ui } = getStores();
 	const adapter = $derived(mode.mode === 'remote' ? mode.remoteAdapter : mode.localAdapter);
+	const isMobile = new MediaQuery('(width < 64rem)');
 
 	let fileContent = $state<string>('');
 	let originalContent = $state<string>('');
 	let isDirty = $derived(fileContent !== originalContent);
+	let mobileDetailOpen = $state(false);
+	const showMobileDetail = $derived(
+		isMobile.current && mobileDetailOpen && Boolean(todo.activeListId)
+	);
 
 	let activeTab = $state<'write' | 'preview'>('preview');
 	let localError = $state<string | null>(null);
@@ -25,6 +32,7 @@
 
 	async function loadContent() {
 		if (!adapter) return;
+		mobileDetailOpen = false;
 		await todo.load(adapter);
 	}
 
@@ -50,6 +58,9 @@
 	async function selectList(id: string) {
 		if (!adapter) return;
 		await todo.selectList(adapter, id);
+		if (todo.activeListId === id) {
+			mobileDetailOpen = true;
+		}
 	}
 
 	async function save() {
@@ -80,6 +91,7 @@
 			if (typeof w.writeTextFile === 'function') {
 				await todo.createList(w, id, safeName);
 				activeTab = 'write';
+				mobileDetailOpen = true;
 			}
 		}
 	}
@@ -120,6 +132,7 @@
 			const w = adapter as unknown as WritableDirectoryAdapter;
 			if (typeof w.removeFile === 'function') {
 				await todo.deleteList(w, todo.activeListId);
+				mobileDetailOpen = false;
 			}
 		}
 	}
@@ -177,12 +190,15 @@
 </script>
 
 <div
-	class="flex min-w-0 flex-col gap-4 p-3 sm:p-6 lg:h-full lg:min-h-0 lg:flex-row lg:gap-6"
+	class="flex h-full min-h-0 w-full min-w-0 flex-col p-3 sm:p-6 lg:flex-row lg:gap-6"
 	data-testid="todo-view"
 >
 	<!-- Left Sidebar: Lists -->
 	<div
-		class="flex max-h-56 w-full min-w-0 shrink-0 flex-col gap-3 overflow-y-auto lg:max-h-none lg:w-64 lg:pr-2"
+		data-testid="todo-list-pane"
+		class="{showMobileDetail
+			? 'hidden lg:flex'
+			: 'flex'} min-h-0 w-full min-w-0 flex-1 flex-col gap-3 overflow-y-auto lg:w-64 lg:flex-none lg:shrink-0 lg:pr-2"
 	>
 		<div class="flex items-center justify-between border-b border-border pb-3">
 			<h3 class="text-xs font-bold tracking-wider text-muted-foreground uppercase">
@@ -237,81 +253,97 @@
 
 	<!-- Right Workspace: Editor / Preview -->
 	<div
-		class="flex min-w-0 flex-1 flex-col gap-4 lg:overflow-y-auto lg:border-l lg:border-border lg:pl-6"
+		data-testid="todo-editor-pane"
+		class="{showMobileDetail
+			? 'flex'
+			: 'hidden lg:flex'} min-h-0 w-full min-w-0 flex-1 flex-col gap-4 overflow-y-auto lg:border-l lg:border-border lg:pl-6"
 	>
 		{#if todo.activeListId}
 			<div
-				class="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-3 sm:p-5"
+				class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 rounded-xl border border-border bg-surface p-3 sm:p-5"
 			>
-				<div class="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-					<h2
-						class="min-w-0 font-display text-xl font-bold [overflow-wrap:anywhere] text-foreground"
-					>
-						{todo.lists.find((l) => l.id === todo.activeListId)?.name || todo.activeListId}
-					</h2>
-					<div class="flex min-w-0 flex-wrap items-center gap-2">
+				<div class="flex flex-col gap-3 border-b border-border pb-4">
+					<div class="flex items-center lg:hidden">
 						<button
 							type="button"
-							class="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
-							title={t('common.export', { default: 'Export' })}
-							aria-label={t('common.export', { default: 'Export' })}
-							onclick={exportCurrent}
+							data-testid="todo-back-to-list"
+							class="inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+							onclick={() => (mobileDetailOpen = false)}
 						>
-							<Download class="h-4 w-4" />
+							<ChevronLeft class="h-4 w-4 shrink-0" />
+							<span>{t('common.back', { default: 'Back' })}</span>
 						</button>
-						<div class="flex rounded-md border border-border bg-background p-1 text-sm">
+					</div>
+					<div class="flex flex-wrap items-center justify-between gap-4">
+						<h2
+							class="min-w-0 font-display text-xl font-bold [overflow-wrap:anywhere] text-foreground"
+						>
+							{todo.lists.find((l) => l.id === todo.activeListId)?.name || todo.activeListId}
+						</h2>
+						<div class="flex min-w-0 flex-wrap items-center gap-2">
 							<button
 								type="button"
-								class="min-h-11 min-w-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 lg:min-w-0 {activeTab ===
-								'write'
-									? 'bg-surface font-medium text-foreground shadow-sm'
-									: 'text-muted-foreground hover:text-foreground'}"
-								onclick={() => (activeTab = 'write')}
+								class="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
+								title={t('common.export', { default: 'Export' })}
+								aria-label={t('common.export', { default: 'Export' })}
+								onclick={exportCurrent}
 							>
-								{t('editor.tabs.write', { default: 'Write' })}
+								<Download class="h-4 w-4" />
 							</button>
-							<button
-								type="button"
-								class="min-h-11 min-w-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 lg:min-w-0 {activeTab ===
-								'preview'
-									? 'bg-surface font-medium text-foreground shadow-sm'
-									: 'text-muted-foreground hover:text-foreground'}"
-								onclick={() => (activeTab = 'preview')}
-							>
-								{t('editor.tabs.preview', { default: 'Preview' })}
-							</button>
+							<div class="flex rounded-md border border-border bg-background p-1 text-sm">
+								<button
+									type="button"
+									class="min-h-11 min-w-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 lg:min-w-0 {activeTab ===
+									'write'
+										? 'bg-surface font-medium text-foreground shadow-sm'
+										: 'text-muted-foreground hover:text-foreground'}"
+									onclick={() => (activeTab = 'write')}
+								>
+									{t('editor.tabs.write', { default: 'Write' })}
+								</button>
+								<button
+									type="button"
+									class="min-h-11 min-w-11 rounded-sm px-3 py-1 transition-colors lg:min-h-0 lg:min-w-0 {activeTab ===
+									'preview'
+										? 'bg-surface font-medium text-foreground shadow-sm'
+										: 'text-muted-foreground hover:text-foreground'}"
+									onclick={() => (activeTab = 'preview')}
+								>
+									{t('editor.tabs.preview', { default: 'Preview' })}
+								</button>
+							</div>
+							{#if !isReadOnly}
+								<Button
+									variant="outline"
+									onclick={renameList}
+									class="hover:bg-surface-dark flex min-h-11 min-w-11 items-center justify-center border-border px-0! text-foreground sm:w-auto sm:px-2!"
+									title={t('common.rename', { default: 'Rename' })}
+									aria-label={t('common.rename', { default: 'Rename' })}
+								>
+									<Edit2 class="h-4 w-4" />
+								</Button>
+								<Button
+									variant="outline"
+									onclick={deleteList}
+									class="flex min-h-11 min-w-11 items-center justify-center border-error/20 px-0! text-error hover:bg-error/10 sm:w-auto sm:px-2!"
+									title={t('common.delete', { default: 'Delete' })}
+									aria-label={t('common.delete', { default: 'Delete' })}
+								>
+									<Trash2 class="h-4 w-4" />
+								</Button>
+								<Button
+									variant="primary"
+									disabled={!isDirty || todo.loading}
+									onclick={save}
+									class="flex items-center gap-2"
+								>
+									<Check class="h-4 w-4" />
+									{todo.loading
+										? t('common.loading', { default: 'Saving...' })
+										: t('common.save', { default: 'Save' })}
+								</Button>
+							{/if}
 						</div>
-						{#if !isReadOnly}
-							<Button
-								variant="outline"
-								onclick={renameList}
-								class="hover:bg-surface-dark flex min-h-11 min-w-11 items-center justify-center border-border px-0! text-foreground sm:w-auto sm:px-2!"
-								title={t('common.rename', { default: 'Rename' })}
-								aria-label={t('common.rename', { default: 'Rename' })}
-							>
-								<Edit2 class="h-4 w-4" />
-							</Button>
-							<Button
-								variant="outline"
-								onclick={deleteList}
-								class="flex min-h-11 min-w-11 items-center justify-center border-error/20 px-0! text-error hover:bg-error/10 sm:w-auto sm:px-2!"
-								title={t('common.delete', { default: 'Delete' })}
-								aria-label={t('common.delete', { default: 'Delete' })}
-							>
-								<Trash2 class="h-4 w-4" />
-							</Button>
-							<Button
-								variant="primary"
-								disabled={!isDirty || todo.loading}
-								onclick={save}
-								class="flex items-center gap-2"
-							>
-								<Check class="h-4 w-4" />
-								{todo.loading
-									? t('common.loading', { default: 'Saving...' })
-									: t('common.save', { default: 'Save' })}
-							</Button>
-						{/if}
 					</div>
 				</div>
 
@@ -321,10 +353,10 @@
 					</div>
 				{/if}
 
-				<div class="min-h-[400px] min-w-0 flex-1 overflow-x-auto">
+				<div class="min-h-0 min-w-0 flex-1 overflow-x-auto">
 					{#if activeTab === 'write'}
 						<CodeMirrorEditor
-							class="h-full min-h-[400px] w-full text-base sm:text-sm"
+							class="h-full min-h-[300px] w-full text-base sm:text-sm"
 							value={fileContent}
 							onchange={(newValue) => (fileContent = newValue)}
 							readonly={isReadOnly || todo.loading}
