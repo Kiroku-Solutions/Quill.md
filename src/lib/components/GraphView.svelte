@@ -287,7 +287,7 @@
 
 	<!-- 2D/3D Toggle -->
 	<div
-		class="absolute right-6 bottom-6 z-10 flex items-center gap-2 rounded-lg border border-border bg-background/80 p-2 shadow-sm backdrop-blur"
+		class="absolute right-4 bottom-4 z-10 flex items-center gap-2 rounded-lg border border-border bg-background/80 px-2.5 py-0.5 shadow-sm backdrop-blur sm:right-6 sm:bottom-6 sm:p-2"
 	>
 		<span
 			class="text-[11px] font-bold tracking-widest uppercase {is3D
@@ -296,27 +296,26 @@
 		>
 		<button
 			type="button"
-			class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:outline-none"
+			class="relative inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:outline-none sm:h-5 sm:w-9"
 			onclick={() => (is3D = !is3D)}
 			aria-pressed={is3D}
 		>
 			<span class="sr-only">{t('graph.toggle3d')}</span>
 			<span
 				aria-hidden="true"
-				class="pointer-events-none absolute h-full w-full rounded-md bg-transparent"
-			></span>
-			<span
-				aria-hidden="true"
-				class="pointer-events-none mx-auto h-4 w-9 rounded-full {is3D
-					? 'bg-primary'
-					: 'bg-muted-foreground'} transition-colors duration-200 ease-in-out"
-			></span>
-			<span
-				aria-hidden="true"
-				class="pointer-events-none absolute left-0 inline-block h-5 w-5 transform rounded-full border border-border bg-background shadow ring-0 transition-transform duration-200 ease-in-out {is3D
-					? 'translate-x-4'
-					: 'translate-x-0'}"
-			></span>
+				class="pointer-events-none relative inline-flex h-5 w-9 items-center"
+			>
+				<span
+					class="mx-auto h-4 w-9 rounded-full {is3D
+						? 'bg-primary'
+						: 'bg-muted-foreground'} transition-colors duration-200 ease-in-out"
+				></span>
+				<span
+					class="absolute left-0 inline-block h-5 w-5 transform rounded-full border border-border bg-background shadow ring-0 transition-transform duration-200 ease-in-out {is3D
+						? 'translate-x-4'
+						: 'translate-x-0'}"
+				></span>
+			</span>
 		</button>
 		<span
 			class="text-[11px] font-bold tracking-widest uppercase {is3D

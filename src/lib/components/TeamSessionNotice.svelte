@@ -58,11 +58,11 @@
 </script>
 
 {#if expiresSoon || canVerify}
-	<Alert variant={expiresSoon ? 'warning' : 'info'} class="mx-4 my-3 shrink-0 sm:mx-8">
+	<Alert variant={expiresSoon ? 'warning' : 'info'} class="mx-4 my-3 min-w-0 shrink-0 sm:mx-8">
 		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-			<div>
+			<div class="min-w-0 [overflow-wrap:anywhere]">
 				{#if expiresSoon}
-					<p data-testid="team-session-expiry">
+					<p data-testid="team-session-expiry" class="tabular-nums">
 						{expired ? t('team.sessionExpired') : t('team.sessionExpires', { date: expiryDate })}
 					</p>
 				{/if}
@@ -71,7 +71,13 @@
 				{/if}
 			</div>
 			{#if canVerify || canSignIn}
-				<Button variant="outline" size="sm" loading={busy} onclick={sendLink}>
+				<Button
+					variant="outline"
+					size="sm"
+					loading={busy}
+					class="min-h-11 sm:min-h-9"
+					onclick={sendLink}
+				>
 					{t(canVerify ? 'team.verifyRecoveryEmail' : 'team.loginAgain')}
 				</Button>
 			{/if}

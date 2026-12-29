@@ -182,13 +182,13 @@
 </script>
 
 <section
-	class="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8"
+	class="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8"
 	data-testid="team-roles-view"
 >
 	<!-- Header -->
 	<header class="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
-		<div class="flex items-start gap-3">
-			<div class="rounded-lg bg-primary/10 p-2.5 text-primary">
+		<div class="flex min-w-0 items-start gap-3">
+			<div class="shrink-0 rounded-lg bg-primary/10 p-2.5 text-primary">
 				<Shield class="h-5 w-5" aria-hidden="true" />
 			</div>
 			<div class="min-w-0">
@@ -197,7 +197,7 @@
 						{t('team.members')}
 					</h1>
 					{#if members.length > 0}
-						<Badge variant="ghost" size="sm">{members.length}</Badge>
+						<Badge variant="ghost" size="sm" class="tabular-nums">{members.length}</Badge>
 					{/if}
 				</div>
 				<p class="mt-1 text-sm text-muted-foreground">{t('team.manageSubtitle')}</p>
@@ -212,11 +212,11 @@
 
 	<!-- Tab 1: Members & Invitations -->
 	{#if activeTab === 'members'}
-		<div class="flex flex-col gap-6">
-			<Card class="gap-4 !p-5 shadow-none">
+		<div class="flex min-w-0 flex-col gap-6">
+			<Card class="min-w-0 gap-4 !p-4 shadow-none sm:!p-5">
 				<div class="flex items-start gap-2.5">
 					<UserPlus class="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-					<div>
+					<div class="min-w-0">
 						<h2 class="text-sm font-semibold text-foreground">{t('team.inviteHeading')}</h2>
 						<p class="text-xs text-muted-foreground">{t('team.inviteSubtitle')}</p>
 					</div>
@@ -229,7 +229,7 @@
 					}}
 				>
 					<div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
-						<div class="flex flex-col gap-1">
+						<div class="flex min-w-0 flex-col gap-1">
 							<label for="team-invite-email" class="text-xs font-medium text-foreground">
 								{t('team.email')}
 							</label>
@@ -240,7 +240,7 @@
 								placeholder={t('team.connectEmailPlaceholder')}
 								required
 								disabled={busy}
-								class="!h-10 !rounded-md"
+								class="!h-11 !rounded-md text-base sm:!h-10 sm:text-sm"
 							/>
 						</div>
 						<div class="flex flex-col gap-1">
@@ -251,7 +251,7 @@
 								id="team-invite-role"
 								bind:value={role}
 								disabled={busy}
-								class="h-10 cursor-pointer rounded-md border border-border bg-background px-3 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+								class="h-11 cursor-pointer rounded-md border border-border bg-background px-3 text-base text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none sm:h-10 sm:text-sm"
 							>
 								{#each roles as choice (choice)}
 									<option value={choice}>{t('team.' + choice)}</option>
@@ -263,7 +263,7 @@
 							variant="primary"
 							size="sm"
 							loading={busy}
-							class="h-10 cursor-pointer !rounded-md"
+							class="min-h-11 cursor-pointer !rounded-md sm:min-h-10"
 						>
 							{t('team.invite')}
 						</Button>
@@ -271,7 +271,7 @@
 
 					<label
 						for="team-invite-multidevice"
-						class="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/80 bg-background/60 px-3 py-2.5 transition-colors duration-200 hover:border-primary/40"
+						class="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border border-border/80 bg-background/60 px-3 py-2.5 transition-colors duration-200 hover:border-primary/40"
 					>
 						<input
 							id="team-invite-multidevice"
@@ -292,15 +292,17 @@
 				</form>
 
 				{#if invite}
-					<div class="flex flex-col gap-3.5 rounded-lg border border-primary/40 bg-primary/5 p-4">
+					<div
+						class="flex min-w-0 flex-col gap-3.5 rounded-lg border border-primary/40 bg-primary/5 p-3.5 sm:p-4"
+					>
 						<div>
 							<label for="team-generated-code" class="block text-xs font-medium text-foreground">
 								{t('team.inviteCodeLabel')}
 							</label>
-							<div class="mt-1.5 flex items-center gap-2">
+							<div class="mt-1.5 flex flex-col gap-2 sm:flex-row sm:items-center">
 								<input
 									id="team-generated-code"
-									class="h-10 min-w-0 flex-1 rounded-md border border-border bg-background px-3 font-mono text-sm font-semibold tracking-wider text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+									class="h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 font-mono text-base font-semibold tracking-wider text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none sm:h-10 sm:flex-1 sm:text-sm"
 									readonly
 									value={inviteCode}
 									onfocus={(e) => e.currentTarget.select()}
@@ -310,7 +312,7 @@
 									type="button"
 									variant="primary"
 									size="sm"
-									class="h-10 shrink-0 cursor-pointer gap-1.5 !rounded-md"
+									class="min-h-11 shrink-0 cursor-pointer gap-1.5 !rounded-md sm:min-h-10"
 									onclick={() => copyText(inviteCode, 'code')}
 								>
 									{#if copiedCode}
@@ -331,10 +333,10 @@
 							>
 								{t('team.link')}
 							</label>
-							<div class="mt-1.5 flex items-center gap-2">
+							<div class="mt-1.5 flex flex-col gap-2 sm:flex-row sm:items-center">
 								<input
 									id="team-generated-invite"
-									class="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 font-mono text-xs text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+									class="h-11 w-full min-w-0 rounded-md border border-border bg-background px-2.5 font-mono text-base text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none sm:h-9 sm:flex-1 sm:text-xs"
 									readonly
 									value={invite}
 									onfocus={(e) => e.currentTarget.select()}
@@ -343,7 +345,7 @@
 									type="button"
 									variant="outline"
 									size="sm"
-									class="h-9 shrink-0 cursor-pointer gap-1.5 !rounded-md"
+									class="min-h-11 shrink-0 cursor-pointer gap-1.5 !rounded-md sm:min-h-9"
 									onclick={() => copyText(invite, 'link')}
 								>
 									{#if copied}
@@ -360,8 +362,10 @@
 				{/if}
 			</Card>
 
-			<div class="flex flex-col gap-2.5">
-				<h2 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+			<div class="flex min-w-0 flex-col gap-2.5">
+				<h2
+					class="text-xs font-semibold tracking-wider text-muted-foreground uppercase tabular-nums"
+				>
 					{t('team.membersHeading')} ({members.length})
 				</h2>
 				{#if members.length === 0}
@@ -374,7 +378,7 @@
 					<div class="divide-y divide-border rounded-xl border border-border bg-surface">
 						{#each members as member (member.email)}
 							<div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-								<div class="flex min-w-0 items-center gap-3">
+								<div class="flex max-w-full min-w-0 items-center gap-3">
 									<span
 										class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary"
 										aria-hidden="true"
@@ -396,7 +400,7 @@
 												role: member.role,
 												allowMultiDevice: !member.allowMultiDevice
 											})}
-										class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 {member.allowMultiDevice
+										class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 {member.allowMultiDevice
 											? 'border-primary/40 bg-primary/10 text-primary hover:bg-primary/15'
 											: 'border-border bg-background text-muted-foreground hover:border-border hover:text-foreground'}"
 									>
@@ -408,7 +412,7 @@
 										</span>
 									</button>
 									<select
-										class="h-9 cursor-pointer rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+										class="h-11 cursor-pointer rounded-md border border-border bg-background px-2.5 text-base font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none sm:h-9 sm:text-xs"
 										aria-label={t('team.role') + ' ' + member.email}
 										disabled={busy}
 										value={member.role}
@@ -423,7 +427,7 @@
 										variant="ghost"
 										size="sm"
 										disabled={busy}
-										class="h-9 cursor-pointer gap-1 !rounded-md text-error hover:bg-error/10 hover:text-error"
+										class="min-h-11 cursor-pointer gap-1 !rounded-md text-error hover:bg-error/10 hover:text-error sm:min-h-9"
 										onclick={() => manage('member', { email: member.email, role: null })}
 									>
 										<Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
@@ -439,9 +443,9 @@
 
 		<!-- Tab 2: Activity / Audit Trail -->
 	{:else if activeTab === 'activity'}
-		<div class="flex flex-col gap-4">
+		<div class="flex min-w-0 flex-col gap-4">
 			<div class="flex flex-wrap items-center justify-between gap-2">
-				<div>
+				<div class="min-w-0">
 					<h2 class="text-sm font-semibold text-foreground">{t('team.activityHeading')}</h2>
 					<p class="text-xs text-muted-foreground">{t('team.activitySubtitle')}</p>
 				</div>
@@ -449,7 +453,7 @@
 					variant="outline"
 					size="sm"
 					loading={loadingAudit}
-					class="h-9 cursor-pointer gap-1.5 !rounded-md"
+					class="min-h-11 cursor-pointer gap-1.5 !rounded-md sm:min-h-9"
 					onclick={loadAudit}
 				>
 					<RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
@@ -467,7 +471,7 @@
 					bind:value={activityQuery}
 					placeholder={t('team.activityFilter')}
 					aria-label={t('team.activityFilter')}
-					class="h-10 w-full rounded-md border border-border bg-surface pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none"
+					class="h-11 w-full rounded-md border border-border bg-surface pr-3 pl-9 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none sm:h-10 sm:text-sm"
 				/>
 			</div>
 
@@ -486,8 +490,10 @@
 								<Badge variant={actionBadgeVariant(entry.action, entry.result)} size="sm">
 									{entry.action.split(' ')[0]}
 								</Badge>
-								<span class="font-medium text-foreground">{entry.actor}</span>
-								<span class="truncate text-muted-foreground">
+								<span class="min-w-0 font-medium [overflow-wrap:anywhere] text-foreground"
+									>{entry.actor}</span
+								>
+								<span class="min-w-0 [overflow-wrap:anywhere] text-muted-foreground">
 									{formatActionLabel(entry.action)}
 								</span>
 								{#if entry.commitSha}
@@ -510,7 +516,7 @@
 									{/if}
 								{/if}
 							</div>
-							<span class="shrink-0 font-mono text-[11px] text-muted-foreground">
+							<span class="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
 								{formatTime(entry.time)}
 							</span>
 						</div>
@@ -521,10 +527,10 @@
 
 		<!-- Tab 3: Credential Rotation -->
 	{:else}
-		<Card class="gap-4 !p-5 shadow-none">
+		<Card class="min-w-0 gap-4 !p-4 shadow-none sm:!p-5">
 			<div class="flex items-start gap-2.5">
 				<KeyRound class="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-				<div>
+				<div class="min-w-0">
 					<h2 class="text-sm font-semibold text-foreground">{t('team.credentialHeading')}</h2>
 					<p class="text-xs text-muted-foreground">{t('team.credentialSubtitle')}</p>
 				</div>
@@ -536,7 +542,7 @@
 					void manage('credential', { token });
 				}}
 			>
-				<div class="flex flex-1 flex-col gap-1">
+				<div class="flex min-w-0 flex-1 flex-col gap-1">
 					<label for="team-rotate-token" class="text-xs font-medium text-foreground">
 						{t('team.credential')}
 					</label>
@@ -547,7 +553,7 @@
 						autocomplete="off"
 						required
 						disabled={busy}
-						class="!h-10 !rounded-md"
+						class="!h-11 !rounded-md text-base sm:!h-10 sm:text-sm"
 					/>
 				</div>
 				<Button
@@ -555,7 +561,7 @@
 					variant="outline"
 					size="sm"
 					loading={busy}
-					class="h-10 cursor-pointer !rounded-md"
+					class="min-h-11 cursor-pointer !rounded-md sm:min-h-10"
 				>
 					{t('team.rotate')}
 				</Button>
