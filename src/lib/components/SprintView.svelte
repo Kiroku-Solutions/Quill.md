@@ -156,7 +156,10 @@
 	}
 </script>
 
-<div class="flex h-full min-h-0 flex-col gap-6 p-6 md:flex-row">
+<div
+	class="flex min-w-0 flex-col gap-4 p-4 sm:p-6 md:h-full md:min-h-0 md:flex-row md:gap-6"
+	data-testid="sprint-view"
+>
 	{#if sprints.length === 0}
 		<div class="flex flex-1 flex-col items-center justify-center p-12 text-center">
 			<Milestone class="mb-4 h-12 w-12 text-muted-foreground/40" />
@@ -166,44 +169,49 @@
 		</div>
 	{:else}
 		<!-- Left Column: Sprints List -->
-		<div class="flex w-full shrink-0 flex-col gap-4 overflow-y-auto pr-2 md:w-80">
+		<div
+			class="flex w-full min-w-0 shrink-0 flex-col gap-3 md:w-80 md:gap-4 md:overflow-y-auto md:pr-2"
+		>
 			{#each sprints as sprint (sprint.id)}
 				{@const metrics = getSprintMetrics(sprint)}
-				<!-- svelte-ignore a11y_click_events_have_key_events -->
-				<!-- svelte-ignore a11y_no_static_element_interactions -->
-				<div
+				<button
+					type="button"
+					aria-pressed={selectedSprintId === sprint.id}
 					onclick={() => (selectedSprintId = sprint.id)}
-					class="cursor-pointer transition-all duration-[var(--motion-base)]"
+					class="w-full cursor-pointer rounded-xl text-left transition-all duration-[var(--motion-base)] focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none"
 				>
 					<Card
+						compact
 						class="border-2 {selectedSprintId === sprint.id
 							? 'border-primary bg-primary/5'
 							: 'border-border/60 hover:border-primary/30'}"
 					>
-						<div class="flex flex-col gap-3">
-							<div class="flex items-center justify-between">
-								<div class="flex items-center gap-2">
-									<Milestone class="h-4 w-4 text-warning" />
-									<h4 class="font-display text-sm font-semibold text-foreground">
+						<div class="flex min-w-0 flex-col gap-3">
+							<div class="flex min-w-0 items-center justify-between gap-2">
+								<div class="flex min-w-0 items-center gap-2">
+									<Milestone class="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+									<span class="truncate font-display text-sm font-semibold text-foreground">
 										{sprint.fields.title}
-									</h4>
+									</span>
 								</div>
-								<Badge variant="primary" size="sm">{sprint.fields.status}</Badge>
+								<Badge variant="primary" size="sm" class="shrink-0">{sprint.fields.status}</Badge>
 							</div>
 
-							<div class="flex items-center gap-2 text-xs text-muted-foreground">
-								<Calendar class="h-3.5 w-3.5" />
-								<span>{sprint.fields.startDate ?? '—'} · {sprint.fields.endDate ?? '—'}</span>
+							<div class="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+								<Calendar class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+								<span class="truncate tabular-nums"
+									>{sprint.fields.startDate ?? '—'} · {sprint.fields.endDate ?? '—'}</span
+								>
 							</div>
 
 							<div class="mt-1 grid grid-cols-2 gap-2 border-t border-border/40 pt-2 text-xs">
 								<div>
 									<span class="text-muted-foreground">{t('sprint.stories')}:</span>
-									<span class="ml-1 font-bold text-foreground">{metrics.count}</span>
+									<span class="ml-1 font-bold text-foreground tabular-nums">{metrics.count}</span>
 								</div>
 								<div>
 									<span class="text-muted-foreground">{t('sprint.points')}:</span>
-									<span class="ml-1 font-bold text-foreground"
+									<span class="ml-1 font-bold text-foreground tabular-nums"
 										>{metrics.points} {t('sprint.pointsUnit')}</span
 									>
 								</div>
@@ -218,36 +226,42 @@
 							</div>
 						</div>
 					</Card>
-				</div>
+				</button>
 			{/each}
 		</div>
 
 		<!-- Right Column: Planner Workspace -->
-		<div class="flex flex-1 flex-col gap-6 overflow-y-auto">
+		<div class="flex min-w-0 flex-1 flex-col gap-6 md:overflow-y-auto">
 			{#if selectedSprint}
 				{@const selectedMetrics = getSprintMetrics(selectedSprint)}
-				<div class="flex flex-col gap-6">
+				<div class="flex min-w-0 flex-col gap-6">
 					<!-- Header / Dashboard -->
-					<div class="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5">
-						<div class="flex items-center justify-between border-b border-border pb-3">
-							<div class="flex items-center gap-2">
+					<div
+						class="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-4 sm:p-5"
+					>
+						<div
+							class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3"
+						>
+							<div class="flex min-w-0 flex-1 items-center gap-2">
 								<button
 									type="button"
 									onclick={() => openIssue(selectedSprint.id)}
-									class="cursor-pointer text-left font-display text-lg font-bold text-foreground hover:opacity-85 focus-visible:underline focus-visible:outline-none"
+									class="min-h-11 cursor-pointer text-left font-display text-lg font-bold text-foreground hover:opacity-85 focus-visible:underline focus-visible:outline-none"
 								>
 									{selectedSprint.fields.title}
 								</button>
 							</div>
-							<Badge variant="primary">{selectedSprint.fields.status}</Badge>
+							<Badge variant="primary" class="shrink-0">{selectedSprint.fields.status}</Badge>
 						</div>
 
-						<div class="grid grid-cols-3 gap-4 text-center">
+						<div class="grid grid-cols-3 gap-2 text-center sm:gap-4">
 							<div>
 								<div class="text-xs font-bold tracking-wider text-muted-foreground uppercase">
 									{t('sprint.stories')}
 								</div>
-								<div class="mt-1 font-display text-2xl font-bold text-foreground">
+								<div
+									class="mt-1 font-display text-xl font-bold text-foreground tabular-nums sm:text-2xl"
+								>
 									{selectedMetrics.count}
 								</div>
 							</div>
@@ -255,7 +269,9 @@
 								<div class="text-xs font-bold tracking-wider text-muted-foreground uppercase">
 									{t('sprint.points')}
 								</div>
-								<div class="mt-1 font-display text-2xl font-bold text-foreground">
+								<div
+									class="mt-1 font-display text-xl font-bold text-foreground tabular-nums sm:text-2xl"
+								>
 									{selectedMetrics.points}
 									{t('sprint.pointsUnit')}
 								</div>
@@ -264,7 +280,9 @@
 								<div class="text-xs font-bold tracking-wider text-muted-foreground uppercase">
 									{t('sprint.progressLabel')}
 								</div>
-								<div class="mt-1 font-display text-2xl font-bold text-success">
+								<div
+									class="mt-1 font-display text-xl font-bold text-success tabular-nums sm:text-2xl"
+								>
 									{selectedMetrics.progress}%
 								</div>
 							</div>
@@ -279,7 +297,7 @@
 					</div>
 
 					<!-- Stories in Sprint -->
-					<div class="flex flex-col gap-3">
+					<div class="flex min-w-0 flex-col gap-3">
 						<h4 class="text-sm font-bold tracking-wider text-muted-foreground uppercase">
 							{t('sprintPlanner.storiesInSprint')}
 						</h4>
@@ -295,21 +313,22 @@
 									<!-- svelte-ignore a11y_no_static_element_interactions -->
 									<div
 										onclick={() => openIssue(story.id)}
-										class="hover:bg-surface-dark/10 flex cursor-pointer items-center justify-between rounded-lg border border-border bg-surface p-3 transition-all hover:border-primary/20"
+										class="hover:bg-surface-dark/10 flex min-w-0 cursor-pointer flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface p-3 transition-all hover:border-primary/20 sm:flex-nowrap"
 									>
-										<div class="flex items-center gap-2 truncate">
-											<BookOpen class="h-4 w-4 shrink-0 text-primary" />
-											<span class="text-xs font-semibold text-muted-foreground"
+										<div class="flex min-w-0 flex-1 items-center gap-2">
+											<BookOpen class="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+											<span
+												class="shrink-0 text-xs font-semibold text-muted-foreground tabular-nums"
 												>#{formatBasicIssueId(story.id, basicIds)}</span
 											>
 											<span class="truncate text-sm font-medium text-foreground"
 												>{story.fields.title}</span
 											>
 										</div>
-										<div class="flex items-center gap-3">
+										<div class="flex shrink-0 items-center gap-2 sm:gap-3">
 											{#if story.fields.estimate ?? story.customFields.story_points ?? story.customFields.estimate_hours}
 												<span
-													class="rounded bg-muted px-2.5 py-0.5 text-xs font-bold text-foreground"
+													class="rounded bg-muted px-2.5 py-0.5 text-xs font-bold text-foreground tabular-nums"
 												>
 													{story.fields.estimate ??
 														story.customFields.story_points ??
@@ -326,10 +345,11 @@
 														e.stopPropagation();
 														unlinkStory(story.id);
 													}}
-													class="cursor-pointer rounded p-1.5 text-muted-foreground transition-colors hover:bg-error/10 hover:text-error"
+													class="grid size-11 shrink-0 cursor-pointer place-items-center rounded text-muted-foreground transition-colors hover:bg-error/10 hover:text-error sm:size-9"
 													title={t('sprintPlanner.unlink')}
+													aria-label={t('sprintPlanner.unlink')}
 												>
-													<Minus class="h-4 w-4" />
+													<Minus class="h-4 w-4" aria-hidden="true" />
 												</button>
 											{/if}
 										</div>
@@ -341,17 +361,15 @@
 
 					<!-- Link Stories Block -->
 					{#if isWritable}
-						<div class="mt-2 flex flex-col gap-3 border-t border-border pt-6">
+						<div class="mt-2 flex min-w-0 flex-col gap-3 border-t border-border pt-6">
 							<h4 class="text-sm font-bold tracking-wider text-muted-foreground uppercase">
 								{t('sprintPlanner.unassignedHeader')}
 							</h4>
 
-							<div class="flex max-h-80 flex-col gap-4 overflow-y-auto pr-2">
+							<div class="flex flex-col gap-4 md:max-h-80 md:overflow-y-auto md:pr-2">
 								<!-- Ready to Plan -->
-								<div class="flex flex-col gap-2">
-									<h5
-										class="px-1 text-xs font-bold tracking-wider text-muted-foreground/80 uppercase"
-									>
+								<div class="flex min-w-0 flex-col gap-2">
+									<h5 class="px-1 text-xs font-bold tracking-wider text-muted-foreground uppercase">
 										{t('sprintPlanner.readyToPlan')}
 									</h5>
 									{#if unassignedStories.length === 0}
@@ -364,19 +382,23 @@
 											<!-- svelte-ignore a11y_no_static_element_interactions -->
 											<div
 												onclick={() => openIssue(story.id)}
-												class="hover:bg-surface-dark/10 flex cursor-pointer items-center justify-between rounded-lg border border-border/60 bg-surface/50 p-3 transition-all hover:border-primary/20"
+												class="hover:bg-surface-dark/10 flex min-w-0 cursor-pointer flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-surface/50 p-3 transition-all hover:border-primary/20 sm:flex-nowrap"
 											>
-												<div class="flex items-center gap-2 truncate">
-													<BookOpen class="h-4 w-4 shrink-0 text-muted-foreground" />
-													<span class="text-xs font-semibold text-muted-foreground"
+												<div class="flex min-w-0 flex-1 items-center gap-2">
+													<BookOpen
+														class="h-4 w-4 shrink-0 text-muted-foreground"
+														aria-hidden="true"
+													/>
+													<span
+														class="shrink-0 text-xs font-semibold text-muted-foreground tabular-nums"
 														>#{formatBasicIssueId(story.id, basicIds)}</span
 													>
 													<span class="truncate text-sm text-foreground">{story.fields.title}</span>
 												</div>
-												<div class="flex items-center gap-3">
+												<div class="flex shrink-0 items-center gap-2 sm:gap-3">
 													{#if story.fields.estimate ?? story.customFields.story_points ?? story.customFields.estimate_hours}
 														<span
-															class="rounded bg-muted px-2.5 py-0.5 text-xs font-bold text-foreground"
+															class="rounded bg-muted px-2.5 py-0.5 text-xs font-bold text-foreground tabular-nums"
 														>
 															{story.fields.estimate ??
 																story.customFields.story_points ??
@@ -390,10 +412,11 @@
 															e.stopPropagation();
 															linkStory(story.id);
 														}}
-														class="cursor-pointer rounded p-1.5 text-primary transition-colors hover:bg-primary/10"
+														class="grid size-11 shrink-0 cursor-pointer place-items-center rounded text-primary transition-colors hover:bg-primary/10 sm:size-9"
 														title={t('sprintPlanner.linkStory')}
+														aria-label={t('sprintPlanner.linkStory')}
 													>
-														<Plus class="h-4 w-4" />
+														<Plus class="h-4 w-4" aria-hidden="true" />
 													</button>
 												</div>
 											</div>
@@ -403,9 +426,9 @@
 
 								<!-- Requires Refinement -->
 								{#if refinementStories.length > 0}
-									<div class="flex flex-col gap-2 border-t border-border/40 pt-3">
+									<div class="flex min-w-0 flex-col gap-2 border-t border-border/40 pt-3">
 										<h5
-											class="px-1 text-xs font-bold tracking-wider text-muted-foreground/80 uppercase"
+											class="px-1 text-xs font-bold tracking-wider text-muted-foreground uppercase"
 										>
 											{t('sprintPlanner.needsRefinement')}
 										</h5>
@@ -414,19 +437,23 @@
 											<!-- svelte-ignore a11y_no_static_element_interactions -->
 											<div
 												onclick={() => openIssue(story.id)}
-												class="flex cursor-pointer items-center justify-between rounded-lg border border-border/40 bg-surface/20 p-3 opacity-70 transition-all hover:opacity-100"
+												class="flex min-w-0 cursor-pointer flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-surface/60 p-3 transition-all hover:border-primary/20 sm:flex-nowrap"
 											>
-												<div class="flex items-center gap-2 truncate">
-													<BookOpen class="h-4 w-4 shrink-0 text-muted-foreground" />
-													<span class="text-xs font-semibold text-muted-foreground"
+												<div class="flex min-w-0 flex-1 items-center gap-2">
+													<BookOpen
+														class="h-4 w-4 shrink-0 text-muted-foreground"
+														aria-hidden="true"
+													/>
+													<span
+														class="shrink-0 text-xs font-semibold text-muted-foreground tabular-nums"
 														>#{formatBasicIssueId(story.id, basicIds)}</span
 													>
 													<span class="truncate text-sm text-foreground">{story.fields.title}</span>
 												</div>
-												<div class="flex items-center gap-3">
+												<div class="flex shrink-0 items-center gap-2 sm:gap-3">
 													{#if story.fields.estimate ?? story.customFields.story_points ?? story.customFields.estimate_hours}
 														<span
-															class="rounded bg-muted px-2.5 py-0.5 text-xs font-bold text-foreground"
+															class="rounded bg-muted px-2.5 py-0.5 text-xs font-bold text-foreground tabular-nums"
 														>
 															{story.fields.estimate ??
 																story.customFields.story_points ??
@@ -437,10 +464,11 @@
 													<button
 														type="button"
 														disabled
-														class="cursor-not-allowed p-1.5 text-muted-foreground opacity-40"
+														class="grid size-11 shrink-0 cursor-not-allowed place-items-center rounded text-muted-foreground opacity-40 sm:size-9"
 														title={t('sprintPlanner.linkDisabledTooltip')}
+														aria-label={t('sprintPlanner.linkDisabledTooltip')}
 													>
-														<Plus class="h-4 w-4" />
+														<Plus class="h-4 w-4" aria-hidden="true" />
 													</button>
 												</div>
 											</div>
