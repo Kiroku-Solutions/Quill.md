@@ -575,7 +575,12 @@ export const es: Translations = {
 		meBadge: 'Yo',
 		setAsMeAria: (params: Params) => `Marcar a ${params.name} como yo`,
 		noMatchingAssignees: 'No hay miembros coincidentes.',
-		clearAssignees: 'Limpiar asignados'
+		clearAssignees: 'Limpiar asignados',
+		done: 'Listo',
+		closeFiltersAria: 'Cerrar filtros',
+		pickMeTitle: '¿Quién eres?',
+		pickMeHint: 'Elige tu nombre para filtrar tus incidencias con un clic.',
+		closeIdentityAria: 'Cerrar selector de identidad'
 	},
 
 	theme: {

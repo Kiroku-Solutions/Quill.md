@@ -17,7 +17,10 @@ const stores = {
 				{ id: 'open', name: 'Ready to start', category: 'todo' },
 				{ id: 'done', name: 'Finished', category: 'done' }
 			],
-			users: [{ id: 'user-uuid-123', name: 'Camilo' }]
+			users: [
+				{ id: 'user-uuid-123', name: 'Camilo' },
+				{ id: 'user-uuid-456', name: 'Valeria' }
+			]
 		}
 	},
 	templates: { templates: [{ id: 'bug', name: 'Bug report' }] },
@@ -31,6 +34,15 @@ const stores = {
 						fields: { title: 'Sprint 10', issueType: 'sprint', assignee: null }
 					}
 				}
+			],
+			[
+				'issue-uuid-1',
+				{
+					issue: {
+						id: 'issue-uuid-1',
+						fields: { title: 'Fix auth redirect', issueType: 'bug', assignee: 'user-uuid-123' }
+					}
+				}
 			]
 		])
 	}
@@ -40,17 +52,21 @@ vi.mock('$lib/state', () => ({ getStores: () => stores }));
 describe('Workspace filters', () => {
 	beforeEach(() => {
 		filter.clear();
+		localStorage.removeItem('quill.md.currentUserId');
+		localStorage.removeItem('quill.md.collabName');
 		stores.view.view = 'kanban';
 		i18n.locale = 'en';
 	});
 	afterEach(async () => {
 		document.documentElement.classList.remove('dark');
 		document.body.style.removeProperty('background-color');
+		localStorage.removeItem('quill.md.currentUserId');
+		localStorage.removeItem('quill.md.collabName');
 		i18n.locale = 'en';
 		await page.viewport(1440, 900);
 	});
 
-	it('starts with search and status, with accurate defaults and optional criteria hidden', async () => {
+	it('starts with search and status, accurate defaults, optional criteria hidden, and a single Assignee control', async () => {
 		render(FilterBar);
 		await expect
 			.element(page.getByRole('searchbox', { name: 'Search', exact: true }))
@@ -58,26 +74,49 @@ describe('Workspace filters', () => {
 		await expect
 			.element(page.getByRole('combobox', { name: 'Status', exact: true }))
 			.toHaveValue('');
+		await expect.element(page.getByTestId('filter-overlay')).not.toBeVisible();
+		await page.getByTestId('filter-trigger').click();
+		await expect.element(page.getByTestId('filter-overlay')).toBeVisible();
+		await expect.element(page.getByRole('combobox', { name: 'Completion' })).toHaveValue('');
+		// No duplicate native Assignee <select>; only the unified AssigneeFilterPopover control exists.
 		expect(page.getByRole('combobox', { name: 'Assignee', exact: true }).elements()).toHaveLength(
 			0
 		);
-		await page.getByText('Filters', { exact: true }).click();
-		await expect.element(page.getByRole('combobox', { name: 'Completion' })).toHaveValue('');
+		await expect.element(page.getByTestId('assignee-filter-trigger')).toBeVisible();
 		expect(filter.filter).toEqual({});
 	});
 
-	it('selects human-readable names and keeps applied criteria visible after closing the panel', async () => {
+	it('opens Filters in the top layer without pushing layout below', async () => {
 		render(FilterBar);
-		const toggle = page.getByRole('button', { name: /^Filters/ });
+		const root = page.getByTestId('workspace-filters').element();
+		const heightBefore = root.getBoundingClientRect().height;
+
+		const trigger = page.getByTestId('filter-trigger');
+		await trigger.click();
+
+		const overlay = page.getByTestId('filter-overlay').element();
+		await expect.element(page.getByTestId('filter-overlay')).toBeVisible();
+		expect(overlay.tagName).toBe('DIALOG');
+		expect(overlay.hasAttribute('role')).toBe(false);
+		expect(overlay.hasAttribute('aria-modal')).toBe(false);
+
+		// Top-layer dialog must not expand the inline filter bar height.
+		const heightAfter = root.getBoundingClientRect().height;
+		expect(heightAfter).toBe(heightBefore);
+	});
+
+	it('selects human-readable names via unified Assignee control and keeps applied criteria visible after closing', async () => {
+		render(FilterBar);
+		const toggle = page.getByTestId('filter-trigger');
 		await toggle.click();
-		await expect
-			.element(page.getByRole('option', { name: 'Camilo', exact: true }))
-			.toBeInTheDocument();
-		await page.getByRole('combobox', { name: 'Assignee' }).selectOptions('user-uuid-123');
+		await page.getByTestId('assignee-filter-trigger').click();
+		await page.getByTestId('assignee-row-user-uuid-123').getByRole('checkbox').click();
 		await page
 			.getByRole('combobox', { name: 'Sprint', exact: true })
 			.selectOptions('sprint-uuid-123');
-		await toggle.click();
+		await page.getByTestId('filter-overlay-done').click();
+		await expect.element(page.getByTestId('filter-overlay')).not.toBeVisible();
+
 		expect(filter.filter).toEqual({ assignee: 'user-uuid-123', sprintId: 'sprint-uuid-123' });
 		await expect
 			.element(page.getByRole('button', { name: 'Remove filter: Assignee: Camilo', exact: true }))
@@ -88,13 +127,36 @@ describe('Workspace filters', () => {
 		expect(filter.filter).toEqual({ assignee: 'user-uuid-123' });
 	});
 
+	it('opens identity picker on My Issues when current user is unset (not Filters), then toggles directly', async () => {
+		render(FilterBar);
+		const myIssuesBtn = page.getByTestId('filter-my-issues');
+		await myIssuesBtn.click();
+
+		await expect.element(page.getByTestId('my-issues-picker')).toBeVisible();
+		await expect.element(page.getByTestId('filter-overlay')).not.toBeVisible();
+
+		await page.getByTestId('identity-option-user-uuid-123').click();
+		await expect.element(page.getByTestId('my-issues-picker')).not.toBeVisible();
+		expect(filter.filter.assignee).toBe('user-uuid-123');
+
+		// Clicking My Issues again toggles it off immediately without opening any overlay.
+		await myIssuesBtn.click();
+		expect(filter.filter.assignee).toBeUndefined();
+		await expect.element(page.getByTestId('my-issues-picker')).not.toBeVisible();
+		await expect.element(page.getByTestId('filter-overlay')).not.toBeVisible();
+	});
+
 	it('prevents conflicting completion and exact status choices', async () => {
 		render(FilterBar);
-		await page.getByText('Filters', { exact: true }).click();
+		await page.getByTestId('filter-trigger').click();
 		await page.getByRole('combobox', { name: 'Completion' }).selectOptions('closed');
 		expect(filter.filter).toEqual({ statusCategory: 'closed' });
 		await page.getByRole('combobox', { name: 'Status', exact: true }).selectOptions('open');
 		expect(filter.filter).toEqual({ status: 'open' });
+		// Re-open Filters after outside interaction with Status in the primary bar.
+		if (!page.getByTestId('filter-overlay').element().matches(':popover-open')) {
+			await page.getByTestId('filter-trigger').click();
+		}
 		await page.getByRole('combobox', { name: 'Completion' }).selectOptions('closed');
 		expect(filter.filter).toEqual({ statusCategory: 'closed' });
 	});
@@ -110,8 +172,8 @@ describe('Workspace filters', () => {
 		stores.view.view = 'graph';
 		filter.set({ assignee: 'user-uuid-123', statusCategory: 'closed' });
 		render(FilterBar, { compact: true });
-		await page.getByRole('button', { name: 'Filters', exact: true }).click();
-		expect(page.getByRole('combobox', { name: 'Assignee' }).elements()).toHaveLength(0);
+		await page.getByTestId('filter-trigger').click();
+		expect(page.getByTestId('assignee-filter-trigger').elements()).toHaveLength(0);
 		expect(page.getByRole('combobox', { name: 'Completion' }).elements()).toHaveLength(0);
 		await expect.element(page.getByRole('combobox', { name: 'Sprint', exact: true })).toBeVisible();
 		await expect.element(page.getByRole('combobox', { name: 'Group by' })).toBeVisible();
@@ -142,11 +204,63 @@ describe('Workspace filters', () => {
 	});
 
 	it.each([
+		{ width: 360, height: 800 },
+		{ width: 390, height: 844 }
+	])(
+		'enforces >=44px mobile touch targets, >=16px inputs, and zero overflow at $widthx$height',
+		async ({ width, height }) => {
+			await page.viewport(width, height);
+			render(FilterBar);
+
+			const root = page.getByTestId('workspace-filters').element();
+			expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+
+			const searchInput = page.getByRole('searchbox', { name: 'Search', exact: true }).element();
+			expect(Number.parseFloat(getComputedStyle(searchInput).fontSize)).toBeGreaterThanOrEqual(16);
+			expect(searchInput.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+			expect(
+				page.getByTestId('filter-trigger').element().getBoundingClientRect().height
+			).toBeGreaterThanOrEqual(44);
+			expect(
+				page.getByTestId('filter-my-issues').element().getBoundingClientRect().height
+			).toBeGreaterThanOrEqual(44);
+
+			// Open mobile Filters bottom sheet and expand Assignee list.
+			await page.getByTestId('filter-trigger').click();
+			await expect.element(page.getByTestId('filter-overlay')).toBeVisible();
+			const closeBtn = page.getByTestId('filter-overlay-close').element().getBoundingClientRect();
+			expect(closeBtn.width).toBeGreaterThanOrEqual(44);
+			expect(closeBtn.height).toBeGreaterThanOrEqual(44);
+
+			const assigneeTrigger = page.getByTestId('assignee-filter-trigger');
+			expect(assigneeTrigger.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+			await assigneeTrigger.click();
+			await expect.element(page.getByTestId('assignee-filter-popover')).toBeVisible();
+
+			const assigneeSearch = page.getByTestId('assignee-search-input').element();
+			expect(Number.parseFloat(getComputedStyle(assigneeSearch).fontSize)).toBeGreaterThanOrEqual(
+				16
+			);
+			expect(assigneeSearch.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+
+			const unassignedRow = page.getByTestId('assignee-option-unassigned').element();
+			expect(unassignedRow.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+
+			const meBtn = page.getByTestId('assignee-set-me-user-uuid-123').element();
+			expect(meBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+			expect(meBtn.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+
+			expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+		}
+	);
+
+	it.each([
+		{ width: 212, dark: false, locale: 'es' as const, compact: true },
 		{ width: 320, dark: false, locale: 'en' as const, compact: false },
+		{ width: 360, dark: false, locale: 'en' as const, compact: false },
 		{ width: 390, dark: true, locale: 'es' as const, compact: false },
 		{ width: 768, dark: false, locale: 'es' as const, compact: false },
-		{ width: 1440, dark: true, locale: 'en' as const, compact: false },
-		{ width: 212, dark: false, locale: 'es' as const, compact: true }
+		{ width: 1440, dark: true, locale: 'en' as const, compact: false }
 	])(
 		'fits $width px with localized copy, keyboard controls and active filters',
 		async ({ width, dark, locale, compact }) => {
@@ -164,9 +278,8 @@ describe('Workspace filters', () => {
 			if (!summary) throw new Error('Filter disclosure missing');
 			summary.focus();
 			await userEvent.keyboard('{Enter}');
-			await expect
-				.element(page.getByRole('combobox', { name: locale === 'es' ? 'Asignado a' : 'Assignee' }))
-				.toBeVisible();
+			await expect.element(page.getByTestId('filter-overlay')).toBeVisible();
+			await expect.element(page.getByTestId('assignee-filter-trigger')).toBeVisible();
 			expect(root.element().scrollWidth).toBeLessThanOrEqual(root.element().clientWidth);
 			const results = await axe.run(root.element(), { rules: { region: { enabled: false } } });
 			expect(results.violations).toEqual([]);

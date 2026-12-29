@@ -565,7 +565,12 @@ export const en = {
 		meBadge: 'Me',
 		setAsMeAria: (params: Params) => `Set ${params.name} as me`,
 		noMatchingAssignees: 'No matching team members.',
-		clearAssignees: 'Clear assignees'
+		clearAssignees: 'Clear assignees',
+		done: 'Done',
+		closeFiltersAria: 'Close filters',
+		pickMeTitle: 'Who are you?',
+		pickMeHint: 'Choose your name to filter your issues in one click.',
+		closeIdentityAria: 'Close identity picker'
 	},
 
 	theme: {
