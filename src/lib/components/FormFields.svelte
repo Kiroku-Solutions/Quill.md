@@ -252,29 +252,37 @@
 	<div class="flex flex-col gap-6" data-testid="form-fields">
 		{#if issue.fields.issueType === 'sprint'}
 			<div
-				class="overflow-hidden rounded-xl border border-border bg-surface p-5 shadow-soft transition-all duration-[var(--motion-base)]"
+				class="overflow-hidden rounded-xl border border-border bg-surface p-4 shadow-soft transition-all duration-[var(--motion-base)] sm:p-5"
 			>
-				<div class="mb-4 flex items-center justify-between border-b border-border/60 pb-3">
+				<div
+					class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3"
+				>
 					<h3 class="text-xs font-bold tracking-wider text-muted-foreground uppercase">
 						{t('sprint.progress')}
 					</h3>
-					<span class="rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-bold text-warning">
+					<span
+						class="max-w-full truncate rounded-full bg-warning/25 px-2.5 py-0.5 text-xs font-bold text-foreground sm:text-[11px]"
+					>
 						{issue.fields.title}
 					</span>
 				</div>
 
-				<div class="mb-4 grid grid-cols-3 gap-4">
+				<div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
 					<div class="flex flex-col">
 						<span class="text-[10px] font-bold tracking-wider text-muted-foreground uppercase"
 							>{t('sprint.stories')}</span
 						>
-						<span class="mt-1 font-display text-2xl font-bold text-foreground">{storyCount}</span>
+						<span
+							class="mt-1 font-display text-xl font-bold text-foreground tabular-nums sm:text-2xl"
+							>{storyCount}</span
+						>
 					</div>
 					<div class="flex flex-col">
 						<span class="text-[10px] font-bold tracking-wider text-muted-foreground uppercase"
 							>{t('sprint.points')}</span
 						>
-						<span class="mt-1 font-display text-2xl font-bold text-foreground"
+						<span
+							class="mt-1 font-display text-xl font-bold text-foreground tabular-nums sm:text-2xl"
 							>{storyPoints} {t('sprint.pointsUnit')}</span
 						>
 					</div>
@@ -282,7 +290,9 @@
 						<span class="text-[10px] font-bold tracking-wider text-muted-foreground uppercase"
 							>{t('sprint.progressLabel')}</span
 						>
-						<span class="mt-1 font-display text-2xl font-bold text-success">{avance}%</span>
+						<span class="mt-1 font-display text-xl font-bold text-success tabular-nums sm:text-2xl"
+							>{avance}%</span
+						>
 					</div>
 				</div>
 
@@ -312,9 +322,9 @@
 					<input
 						id={fid}
 						type={field.type}
-						class="w-full rounded-md border bg-background text-foreground {err
+						class="min-h-11 w-full rounded-md border bg-background text-base text-foreground {err
 							? 'border-error ring-1 ring-error'
-							: 'border-border focus:border-transparent'} px-3 py-2 text-sm focus:outline-none {ringClass} transition-shadow"
+							: 'border-border focus:border-transparent'} px-3 py-2 focus:outline-none sm:min-h-0 sm:text-sm {ringClass} transition-shadow"
 						value={(value as string | undefined) ?? ''}
 						aria-invalid={err ? 'true' : undefined}
 						oninput={(e) =>
@@ -328,9 +338,9 @@
 					<input
 						id={fid}
 						type="number"
-						class="w-full rounded-md border bg-background text-foreground {err
+						class="min-h-11 w-full rounded-md border bg-background text-base text-foreground tabular-nums {err
 							? 'border-error ring-1 ring-error'
-							: 'border-border focus:border-transparent'} px-3 py-2 text-sm focus:outline-none {ringClass} transition-shadow"
+							: 'border-border focus:border-transparent'} px-3 py-2 focus:outline-none sm:min-h-0 sm:text-sm {ringClass} transition-shadow"
 						value={value === null || value === undefined ? '' : String(value)}
 						aria-invalid={err ? 'true' : undefined}
 						oninput={(e) => {
@@ -353,9 +363,9 @@
 					<div class="relative w-full">
 						<select
 							id={fid}
-							class="w-full appearance-none rounded-md border bg-background text-foreground {err
+							class="min-h-11 w-full appearance-none rounded-md border bg-background text-base text-foreground {err
 								? 'border-error ring-1 ring-error'
-								: 'border-border focus:border-transparent'} py-2 pr-10 pl-3 text-sm focus:outline-none {ringClass} transition-shadow"
+								: 'border-border focus:border-transparent'} py-2 pr-10 pl-3 focus:outline-none sm:min-h-0 sm:text-sm {ringClass} transition-shadow"
 							value={(value as string | undefined) ?? ''}
 							aria-invalid={err ? 'true' : undefined}
 							disabled={isReadOnly}
@@ -408,13 +418,13 @@
 						id={fid}
 						role="group"
 						aria-label={field.name}
-						class="flex flex-wrap gap-1 {err ? 'rounded p-1 ring-1 ring-error' : ''}"
+						class="flex flex-wrap gap-2 sm:gap-1 {err ? 'rounded p-1 ring-1 ring-error' : ''}"
 					>
 						{#each opts as opt (opt.id)}
 							{@const on = selected.includes(opt.id)}
 							<button
 								type="button"
-								class="rounded-full border px-2 py-1 text-[11px] font-bold tracking-widest transition-colors {ringClass} {on
+								class="min-h-10 rounded-full border px-3 py-1 text-xs font-bold tracking-wider transition-colors sm:min-h-0 sm:px-2 sm:text-[11px] sm:tracking-widest {ringClass} {on
 									? 'border-foreground bg-foreground text-background'
 									: 'border-border bg-transparent text-muted-foreground hover:border-muted'}"
 								aria-pressed={on}
@@ -445,11 +455,12 @@
 								field.allowed_targets[relTargetIssueType].length > 0
 									? field.allowed_targets[relTargetIssueType]
 									: RELATION_TYPES}
-							<div class="flex items-center gap-2">
-								<div class="min-w-0 flex-1">
+							<div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+								<div class="min-w-32 flex-1">
 									<select
-										class="w-full appearance-none rounded border border-border bg-surface py-1.5 pr-6 pl-2 text-xs text-foreground transition-shadow focus:border-transparent focus:ring-2 focus:ring-primary focus:outline-none"
+										class="min-h-11 w-full appearance-none rounded border border-border bg-surface py-1.5 pr-6 pl-2 text-base text-foreground transition-shadow focus:border-transparent focus:ring-2 focus:ring-primary focus:outline-none sm:min-h-0 sm:text-xs"
 										value={rel.type}
+										aria-label={t('formFields.relationTypes.' + rel.type)}
 										onchange={(e) => changeRelationType(idx, e.currentTarget.value)}
 										disabled={isReadOnly ? true : undefined}
 									>
@@ -459,19 +470,24 @@
 									</select>
 								</div>
 								<span
-									class="flex-1 truncate text-sm font-medium text-foreground"
+									class="min-w-0 flex-1 truncate text-sm font-medium text-foreground"
 									title={relationTitle(rel.id)}
 								>
 									{relationTitle(rel.id)}
 								</span>
 								<button
 									type="button"
-									class="p-1 text-muted-foreground transition-colors hover:text-error"
+									class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded p-1 text-muted-foreground transition-colors hover:text-error sm:min-h-0 sm:min-w-0"
 									aria-label={t('formFields.removeRelationAria')}
 									onclick={() => removeRelation(idx)}
 									disabled={isReadOnly}
 								>
-									<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+									<svg
+										class="h-4 w-4"
+										fill="none"
+										stroke="currentColor"
+										viewBox="0 0 24 24"
+										aria-hidden="true"
 										><path
 											stroke-linecap="round"
 											stroke-linejoin="round"
@@ -484,11 +500,12 @@
 						{/each}
 
 						<div
-							class="mt-1 flex flex-col items-start gap-2 border-t border-border pt-3 sm:flex-row sm:items-center"
+							class="mt-1 flex flex-col items-stretch gap-2 border-t border-border pt-3 sm:flex-row sm:items-center"
 						>
 							<div class="relative w-full min-w-0 flex-1 sm:w-auto">
 								<select
-									class="w-full appearance-none rounded border border-border bg-background py-1.5 pr-8 pl-2 text-xs text-foreground transition-shadow focus:border-transparent focus:ring-2 focus:ring-primary focus:outline-none"
+									class="min-h-11 w-full appearance-none rounded border border-border bg-background py-1.5 pr-8 pl-2 text-base text-foreground transition-shadow focus:border-transparent focus:ring-2 focus:ring-primary focus:outline-none sm:min-h-0 sm:text-xs"
+									aria-label={t('formFields.addRelation')}
 									bind:value={newRelationId}
 									disabled={isReadOnly ? true : undefined}
 								>
@@ -500,7 +517,12 @@
 								<div
 									class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-1.5 text-muted-foreground"
 								>
-									<svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+									<svg
+										class="h-3 w-3"
+										fill="none"
+										stroke="currentColor"
+										viewBox="0 0 24 24"
+										aria-hidden="true"
 										><path
 											stroke-linecap="round"
 											stroke-linejoin="round"
@@ -522,7 +544,8 @@
 										: RELATION_TYPES}
 								<div class="relative w-full min-w-0 flex-1 sm:w-auto">
 									<select
-										class="w-full appearance-none rounded border border-border bg-background py-1.5 pr-8 pl-2 text-xs text-foreground transition-shadow focus:border-transparent focus:ring-2 focus:ring-primary focus:outline-none"
+										class="min-h-11 w-full appearance-none rounded border border-border bg-background py-1.5 pr-8 pl-2 text-base text-foreground transition-shadow focus:border-transparent focus:ring-2 focus:ring-primary focus:outline-none sm:min-h-0 sm:text-xs"
+										aria-label={t('formFields.relationTypes.' + newRelationType)}
 										bind:value={newRelationType}
 									>
 										{#each allowedRelTypesForNew as rType (rType)}
@@ -532,7 +555,12 @@
 									<div
 										class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-1.5 text-muted-foreground"
 									>
-										<svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+										<svg
+											class="h-3 w-3"
+											fill="none"
+											stroke="currentColor"
+											viewBox="0 0 24 24"
+											aria-hidden="true"
 											><path
 												stroke-linecap="round"
 												stroke-linejoin="round"
@@ -546,7 +574,7 @@
 
 							<button
 								type="button"
-								class="shrink-0 rounded bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+								class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 sm:min-w-0 sm:text-xs"
 								title={t('formFields.addRelation')}
 								disabled={!newRelationId || isReadOnly}
 								onclick={addRelation}

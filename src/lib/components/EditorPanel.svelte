@@ -268,7 +268,7 @@
 	options: ReadonlyArray<{ id: string; name: string }>
 )}
 	<span
-		class="metadata-select relative inline-flex min-w-0 items-center gap-1.5 rounded-full font-semibold wrap-anywhere"
+		class="metadata-select relative inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-full font-semibold wrap-anywhere sm:min-h-0"
 	>
 		{#if field === 'status'}<span
 				class="size-1.5 shrink-0 rounded-full bg-current"
@@ -279,7 +279,7 @@
 			<ChevronDown class="size-3.5 shrink-0" aria-hidden="true" />
 			<select
 				id={'editor-meta-' + field}
-				class="absolute inset-0 size-full cursor-pointer opacity-0"
+				class="absolute inset-0 size-full cursor-pointer text-base opacity-0 sm:text-sm"
 				{value}
 				onfocus={() => (focusedField = field)}
 				onblur={() => (focusedField = null)}
@@ -301,16 +301,18 @@
 
 {#if active}
 	<aside
-		class="fixed inset-y-0 right-0 z-40 flex w-[44rem] max-w-full flex-col border-l border-border bg-background shadow-xl"
+		class="fixed inset-y-0 right-0 z-40 flex h-dvh w-[44rem] max-w-full flex-col overscroll-contain border-l-0 border-border bg-background shadow-xl sm:border-l"
 		aria-labelledby="editor-issue-title"
 		data-testid="editor-panel"
 	>
 		<header
-			class="shrink-0 border-b border-border bg-surface px-4 pt-4 sm:px-7 sm:pt-5"
+			class="shrink-0 border-b border-border bg-surface px-4 pt-3 sm:px-6 sm:pt-4"
 			data-testid="editor-panel-header"
 		>
 			<div class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1">
-				<span class="mr-auto font-mono text-xs text-muted-foreground sm:text-sm">#{idBadge}</span>
+				<span class="mr-auto font-mono text-xs text-muted-foreground tabular-nums sm:text-sm"
+					>#{idBadge}</span
+				>
 				{#if config.config?.collaboration?.enabled}
 					{@const connLabel =
 						editor.connectionState === 'connected'
@@ -341,6 +343,7 @@
 					<IconButton
 						label={t('common.export')}
 						onclick={exportCurrent}
+						class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
 						data-testid="editor-panel-export"
 					>
 						<Download class="size-4" aria-hidden="true" />
@@ -350,6 +353,7 @@
 							isSharedDraft && editor.isDirty ? 'editor.leaveSharedDraft' : 'editor.closeAria'
 						)}
 						onclick={close}
+						class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
 						data-testid="editor-panel-close"
 					>
 						<X class="size-4" aria-hidden="true" />
@@ -375,7 +379,7 @@
 					{active.issue.fields.title || t('editor.titleAria')}
 				</h2>
 			{/if}
-			<dl class="mt-3 mb-4 flex flex-wrap items-start gap-x-7 gap-y-2 text-sm">
+			<dl class="mt-2 mb-2 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm sm:mt-3 sm:mb-3">
 				<div class="flex min-w-0 items-baseline gap-2">
 					<dt class="text-muted-foreground">
 						<label for="editor-meta-status">{t('editor.status')}</label>
@@ -447,7 +451,7 @@
 
 				{#if !mode.isReadOnly && unlinkedEnvironments.length > 0}
 					<select
-						class="ml-auto rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+						class="ml-auto min-h-11 rounded-md border border-border bg-background px-2 py-1 text-base font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none sm:min-h-0 sm:text-[11px]"
 						disabled={cloningToEnv}
 						aria-label={t('environments.linked.cloneTo')}
 						onchange={(e) => {
@@ -539,7 +543,7 @@
 								type="button"
 								role="tab"
 								aria-selected={isOn}
-								class="rounded-md px-3 py-1.5 text-xs font-semibold tracking-wider uppercase transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-inset {isOn
+								class="min-h-11 rounded-md px-3 py-1.5 text-xs font-semibold tracking-wider uppercase transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-inset sm:min-h-0 {isOn
 									? 'bg-foreground text-background'
 									: 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'}"
 								onclick={() => setActiveSection(sec.id)}
@@ -584,7 +588,7 @@
 				<Button
 					variant="ghost"
 					size="sm"
-					class="text-error hover:bg-error/10 hover:text-error"
+					class="min-h-11 text-error hover:bg-error/10 hover:text-error sm:min-h-0"
 					onclick={() => {
 						if (editor.activeId !== null) {
 							const id = editor.activeId;
@@ -601,6 +605,7 @@
 			<Button
 				variant="primary"
 				size="sm"
+				class="min-h-11 sm:min-h-0"
 				disabled={!canSave}
 				onclick={save}
 				data-testid="editor-panel-save"
@@ -611,6 +616,7 @@
 				<Button
 					variant="ghost"
 					size="sm"
+					class="min-h-11 sm:min-h-0"
 					disabled={!canDiscard}
 					onclick={discard}
 					data-testid="editor-panel-discard"
