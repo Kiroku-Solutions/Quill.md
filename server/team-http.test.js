@@ -7,8 +7,59 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { withProjectGit } from './team-git.js';
 import Database from 'better-sqlite3';
-import { teamAccess } from './team-access.js';
+import { sessionMaxAge, teamAccess } from './team-access.js';
 import { teamHandler } from './team-http.js';
+
+test('team activity renews a valid session and its cookie beyond the original expiry', async (t) => {
+	const db = new Database(':memory:');
+	t.after(() => db.close());
+	const day = 86400000;
+	let now = 1000;
+	const access = teamAccess(db, () => now);
+	const origin = 'https://quill.test';
+	const { project, secret } = access.connect('https://github.com/org/rolling', 'owner@example.org');
+	const cookie = `__Host-quill-${project}=${secret}`;
+	const http = createServer(
+		teamHandler({
+			origin,
+			access,
+			vault: { get: () => 'private-token' },
+			sync: () => ({ files: [] })
+		})
+	);
+	await new Promise((r) => http.listen(0, '127.0.0.1', r));
+	t.after(() => http.close());
+	const url = `http://127.0.0.1:${http.address().port}/api/team/`;
+	const post = (action, site = origin) =>
+		fetch(url + project + '/' + action, {
+			method: 'POST',
+			headers: { origin: site, cookie, 'content-type': 'application/json' },
+			body: '{}'
+		});
+	const expectedCookie =
+		cookie + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=' + sessionMaxAge;
+	const originalExpiry = now + 7 * day;
+	now += day;
+	const projects = await fetch(url + 'projects', { headers: { cookie } });
+	assert.equal(projects.headers.get('set-cookie'), null);
+	assert.equal((await projects.json())[0].sessionExpiresAt, originalExpiry);
+	assert.equal((await post('session', 'https://other.test')).status, 403);
+	assert.equal(access.member(project, secret).sessionExpiresAt, originalExpiry);
+
+	const snapshot = await post('snapshot');
+	assert.equal(snapshot.headers.get('set-cookie'), expectedCookie);
+	assert.equal((await snapshot.json()).member.sessionExpiresAt, now + 7 * day);
+	now = originalExpiry;
+	const resumed = await post('session');
+	assert.equal(resumed.headers.get('set-cookie'), expectedCookie);
+	assert.deepEqual(await resumed.json(), { sessionExpiresAt: now + 7 * day });
+
+	now += 7 * day;
+	const expired = await post('session');
+	assert.equal(expired.status, 403);
+	assert.equal(expired.headers.get('set-cookie'), null);
+	assert.equal(access.member(project, secret), null);
+});
 
 test('the only admin can sign back in after expiry using a verified mailbox', async (t) => {
 	const db = new Database(':memory:');
@@ -160,6 +211,9 @@ test('HTTP enforces project, role, origin and revocation on every operation', as
 		200
 	);
 	assert.equal((await post(project + '/snapshot', {}, reader)).status, 403);
+	const revoked = await post(project + '/session', {}, reader);
+	assert.equal(revoked.status, 403);
+	assert.equal(revoked.headers.get('set-cookie'), null);
 	assert.equal(syncs, 1);
 	const issue = { action: 'upsert', path: '.quill.md/issues/open/a.md', content: 'Issue' };
 	const batch = {
