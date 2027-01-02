@@ -66,6 +66,53 @@ test('opens a team invitation, manages readers, restores the board and signs out
 	expect(signedIn).toBe(false);
 });
 
+test('renews a team session when a user returns to an open workspace', async ({ page }) => {
+	const start = Date.now();
+	const day = 86400000;
+	const member = {
+		project: '8c622c73-fe27-48f2-af6f-3bfb98cb1b51',
+		role: 'reader',
+		branch: 'quill-md',
+		issueRoot: null,
+		email: 'reader@example.org',
+		repository: 'https://github.com/demo/board',
+		sessionExpiresAt: start + 7 * day
+	};
+	let renewals = 0;
+	await page.clock.install({ time: start });
+	await page.route('**/api/team/**', async (route) => {
+		const action = new URL(route.request().url()).pathname.split('/').pop();
+		if (action === 'projects') await route.fulfill({ json: [member] });
+		else if (action === 'snapshot') {
+			await route.fulfill({
+				json: {
+					sha: 'a'.repeat(40),
+					files: [
+						{ path: '.quill.md/config.json', content: JSON.stringify(config), sha: 'b'.repeat(40) }
+					],
+					member
+				}
+			});
+		} else if (action === 'session' && route.request().method() === 'POST') {
+			renewals++;
+			await route.fulfill({ json: { sessionExpiresAt: start + 13 * day } });
+		} else await route.fulfill({ status: 403 });
+	});
+	await page.goto('/');
+	await page.getByRole('button', { name: /demo.*board/ }).click();
+	await expect(page).toHaveURL(/\/remote/);
+	const expiry = page.getByTestId('team-session-expiry');
+	await expect(expiry).toHaveCount(0);
+	await page.clock.fastForward(6 * day + 1000);
+	await expect(expiry).toContainText('Your Quill session expires');
+	expect(renewals).toBe(0);
+
+	await page.keyboard.press('Shift');
+	await expect(expiry).toHaveCount(0);
+	await page.keyboard.press('Shift');
+	expect(renewals).toBe(1);
+});
+
 test('warns before session expiry and signs an administrator back in with an email link', async ({
 	page
 }) => {
