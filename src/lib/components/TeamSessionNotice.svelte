@@ -10,8 +10,10 @@
 	let busy = $state(false);
 	let status = $state('');
 	let error = $state('');
+	let renewedExpiry = $state(0);
 	const day = 24 * 60 * 60 * 1000;
-	const untilExpiry = $derived((member.sessionExpiresAt ?? Infinity) - now);
+	const sessionExpiresAt = $derived(Math.max(member.sessionExpiresAt ?? 0, renewedExpiry));
+	const untilExpiry = $derived(sessionExpiresAt ? sessionExpiresAt - now : Infinity);
 	const expiresSoon = $derived(untilExpiry <= day);
 	const expired = $derived(untilExpiry <= 0);
 	const canVerify = $derived(
@@ -21,20 +23,44 @@
 		member.emailLoginAvailable && member.role === 'admin' && member.emailVerified
 	);
 	const expiryDate = $derived(
-		member.sessionExpiresAt
+		sessionExpiresAt
 			? new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-					member.sessionExpiresAt
+					sessionExpiresAt
 				)
 			: ''
 	);
 
 	onMount(() => {
 		const update = () => (now = Date.now());
+		let nextAttempt = 0;
+		let renewing = false;
+		async function renewOnActivity() {
+			if (document.visibilityState !== 'visible' || renewing || !sessionExpiresAt) return;
+			const time = Date.now();
+			if (time < nextAttempt || sessionExpiresAt - time > 6 * day) return;
+			now = time;
+			nextAttempt = time + 60_000;
+			renewing = true;
+			try {
+				const result = await teamRequest<{ sessionExpiresAt: number }>(
+					encodeURIComponent(member.project) + '/session',
+					{}
+				);
+				renewedExpiry = result.sessionExpiresAt;
+			} catch {
+				// Keep the expiry notice accurate if the proxy is unreachable or the session ended.
+			} finally {
+				renewing = false;
+			}
+		}
+		const activityEvents = ['focus', 'pointerdown', 'keydown', 'wheel'] as const;
 		const timer = setInterval(update, 15_000);
-		window.addEventListener('focus', update);
+		for (const event of activityEvents) window.addEventListener(event, renewOnActivity);
+		document.addEventListener('visibilitychange', renewOnActivity);
 		return () => {
 			clearInterval(timer);
-			window.removeEventListener('focus', update);
+			for (const event of activityEvents) window.removeEventListener(event, renewOnActivity);
+			document.removeEventListener('visibilitychange', renewOnActivity);
 		};
 	});
 
