@@ -7,7 +7,7 @@
 	import FileText from '@lucide/svelte/icons/file-text';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
-	import { buildBasicIdMap, formatBasicIssueId } from '$lib/ui/issue-id';
+	import { buildBasicIdMap, formatBasicIssueId, sortByBasicIssueId } from '$lib/ui/issue-id';
 
 	const { issues, editor } = getStores();
 	const basicIds = $derived(buildBasicIdMap(issues.issues));
@@ -16,7 +16,7 @@
 	let activeTab = $state<GroupTab>('epic');
 
 	// List of all issues
-	const allIssues = $derived(issues.issues.map((li) => li.issue));
+	const allIssues = $derived(sortByBasicIssueId(issues.issues, basicIds).map((li) => li.issue));
 
 	// Grouping logic for Epics
 	const epics = $derived(allIssues.filter((i) => i.fields.issueType === 'epic'));

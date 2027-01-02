@@ -8,20 +8,16 @@
 	import Minus from '@lucide/svelte/icons/minus';
 	import Calendar from '@lucide/svelte/icons/calendar';
 	import type { Issue } from '$lib/types';
-	import { buildBasicIdMap, formatBasicIssueId } from '$lib/ui/issue-id';
+	import { buildBasicIdMap, formatBasicIssueId, sortByBasicIssueId } from '$lib/ui/issue-id';
 
 	const { issues, editor, mode } = getStores();
 	const basicIds = $derived(buildBasicIdMap(issues.issues));
 
 	// List of all issues
-	const allIssues = $derived(issues.issues.map((li) => li.issue));
+	const allIssues = $derived(sortByBasicIssueId(issues.issues, basicIds).map((li) => li.issue));
 
-	// Find Sprints and sort them numerically by title
-	const sprints = $derived(
-		allIssues
-			.filter((i) => i.fields.issueType === 'sprint')
-			.sort((a, b) => a.fields.title.localeCompare(b.fields.title, undefined, { numeric: true }))
-	);
+	// Find sprints in display ID order
+	const sprints = $derived(allIssues.filter((i) => i.fields.issueType === 'sprint'));
 
 	// Currently selected Sprint ID
 	let selectedSprintId = $state<string | null>(null);

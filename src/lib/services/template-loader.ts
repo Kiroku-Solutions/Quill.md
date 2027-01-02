@@ -10,7 +10,7 @@ function isString(value: unknown): value is string {
 	return typeof value === 'string' && value.length > 0;
 }
 
-function assertTemplate(value: unknown, filename: string): Template {
+export function validateTemplateShape(value: unknown, filename = 'Template'): Template {
 	if (!value || typeof value !== 'object') {
 		throw new Error(`${filename}: must be a JSON object`);
 	}
@@ -114,19 +114,11 @@ export async function loadTemplates(adapter: ReadOnlyDirectoryAdapter): Promise<
 		const text = await adapter.readTextFile(path);
 		let parsed: unknown;
 		try {
-			console.log('[DEBUG] Parsing template', path, text);
 			parsed = JSON.parse(text);
-			console.log('[DEBUG] Parsed template', path, parsed);
 		} catch (cause) {
-			console.error('[DEBUG] Failed to parse template', path, cause);
 			throw new Error(`Malformed JSON in ${path}: ${(cause as Error).message}`, { cause });
 		}
-		try {
-			out.push(assertTemplate(parsed, path));
-		} catch (cause) {
-			console.error('[DEBUG] Failed to assert template', path, cause);
-			throw cause;
-		}
+		out.push(validateTemplateShape(parsed, path));
 	}
 	out.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
 	return out;

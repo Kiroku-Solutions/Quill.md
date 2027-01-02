@@ -25,19 +25,12 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import ListView from '$lib/components/ListView.svelte';
-	import KanbanView from '$lib/components/KanbanView.svelte';
-	import GanttView from '$lib/components/GanttView.svelte';
-	import BacklogView from '$lib/components/BacklogView.svelte';
-	import SprintView from '$lib/components/SprintView.svelte';
-	import GraphView from '$lib/components/GraphView.svelte';
-	import WikiView from '$lib/components/WikiView.svelte';
-	import AdrView from '$lib/components/AdrView.svelte';
-	import TodoView from '$lib/components/TodoView.svelte';
 	import DeployProtectionCard from '$lib/components/DeployProtectionCard.svelte';
 	import EditorPanel from '$lib/components/EditorPanel.svelte';
 	import FilterUrlSync from '$lib/components/FilterUrlSync.svelte';
 	import EditToolbar from '$lib/components/EditToolbar.svelte';
+
+	import WorkspaceView from '$lib/components/WorkspaceView.svelte';
 
 	const stores = getStores();
 
@@ -61,28 +54,10 @@
 			? ''
 			: 'pb-12'}"
 	>
-		{#if stores.view.view === 'list'}
-			<ListView />
-		{:else if stores.view.view === 'kanban'}
-			<KanbanView />
-		{:else if stores.view.view === 'graph'}
-			<GraphView />
-		{:else if stores.view.view === 'gantt'}
-			<GanttView />
-		{:else if stores.view.view === 'backlog'}
-			<BacklogView />
-		{:else if stores.view.view === 'sprint'}
-			<SprintView />
-		{:else if stores.view.view === 'wiki'}
-			<WikiView />
-		{:else if stores.view.view === 'adr'}
-			<AdrView />
-		{:else if stores.view.view === 'todo'}
-			<TodoView />
-		{:else if stores.view.view === 'deploy'}
+		{#if stores.view.view === 'deploy'}
 			<DeployProtectionCard variant="page" />
 		{:else}
-			<ListView />
+			<WorkspaceView view={stores.view.view} />
 		{/if}
 	</div>
 

@@ -47,7 +47,8 @@ export async function fetchJson<T = unknown>(
 
 	const init: RequestInit = {
 		method: opts.method ?? 'GET',
-		headers
+		headers,
+		redirect: 'error'
 	};
 	if (opts.body !== undefined) {
 		headers['Content-Type'] = 'application/json';
@@ -74,7 +75,8 @@ export async function fetchText(
 
 	const init: RequestInit = {
 		method: opts.method ?? 'GET',
-		headers
+		headers,
+		redirect: 'error'
 	};
 	if (opts.signal) init.signal = opts.signal;
 

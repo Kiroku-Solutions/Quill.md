@@ -238,15 +238,11 @@ describe('ListView — keyboard nav (NFR-4)', () => {
 		await expect.element(page.getByTestId('list-view-count')).toHaveTextContent('3 of 3');
 	});
 
-	it('auto-focuses the first row on mount', async () => {
-		activeStub = buildStub([
-			makeIssue('1', 'open', 'First issue'),
-			makeIssue('2', 'open', 'Second issue'),
-			makeIssue('3', 'open', 'Third issue')
-		]);
+	it('focuses the lowest numeric ID first regardless of title or input order', async () => {
+		activeStub = buildStub([makeIssue('10', 'open', 'Alpha'), makeIssue('2', 'open', 'Zulu')]);
 		render(ListView);
 
-		const firstRow = document.querySelector<HTMLElement>('[data-row-id="1"]');
+		const firstRow = document.querySelector<HTMLElement>('[data-row-id="2"]');
 		expect(firstRow).not.toBeNull();
 		await expect.poll(() => document.activeElement).toBe(firstRow);
 	});

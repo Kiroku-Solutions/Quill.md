@@ -66,3 +66,17 @@ export function formatBasicIssueId(
 export function compactIssueId(id: string, basicIdMap?: ReadonlyMap<string, string>): string {
 	return formatBasicIssueId(id, basicIdMap, false);
 }
+
+/** Order rows by the ID shown in the workspace, including generated numeric IDs. */
+export function sortByBasicIssueId<T extends { issue: { id: string } }>(
+	items: Iterable<T>,
+	basicIds: ReadonlyMap<string, string>
+): T[] {
+	const collator = new Intl.Collator(undefined, { numeric: true });
+	return Array.from(items).sort((a, b) =>
+		collator.compare(
+			formatBasicIssueId(a.issue.id, basicIds),
+			formatBasicIssueId(b.issue.id, basicIds)
+		)
+	);
+}

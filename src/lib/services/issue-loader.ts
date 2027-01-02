@@ -14,7 +14,8 @@ const ISSUES_DIR = '.quill.md/issues';
  */
 export async function loadIssues(
 	adapter: ReadOnlyDirectoryAdapter,
-	issuesDir: string = ISSUES_DIR
+	issuesDir: string = ISSUES_DIR,
+	options: { tolerateDirectoryErrors?: boolean } = {}
 ): Promise<LoadedIssue[]> {
 	const loaded: LoadedIssue[] = [];
 
@@ -22,7 +23,8 @@ export async function loadIssues(
 		let dirEntries;
 		try {
 			dirEntries = await adapter.listDirectory(dir);
-		} catch {
+		} catch (error) {
+			if (options.tolerateDirectoryErrors === false) throw error;
 			return;
 		}
 		for (const entry of dirEntries) {

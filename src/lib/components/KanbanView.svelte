@@ -8,7 +8,7 @@
 	import { getStores } from '$lib/state';
 	import { IconButton } from '$lib/ui';
 	import AssigneeAvatar from '$lib/ui/AssigneeAvatar.svelte';
-	import { buildBasicIdMap, formatBasicIssueId } from '$lib/ui/issue-id';
+	import { buildBasicIdMap, formatBasicIssueId, sortByBasicIssueId } from '$lib/ui/issue-id';
 	import { t } from '$lib/ui/strings';
 	import type { LoadedIssue } from '$lib/types';
 
@@ -18,10 +18,9 @@
 	const isReadOnly = $derived(mode.isReadOnly);
 
 	const columns = $derived(config.config?.statuses ?? []);
+	const orderedIssues = $derived(sortByBasicIssueId(issues.byId.values(), basicIds));
 	const rows = $derived(
-		Array.from(issues.byId.values()).filter((li) =>
-			matchesIssueViewFilter(li, filter.filter, columns)
-		)
+		orderedIssues.filter((li) => matchesIssueViewFilter(li, filter.filter, columns))
 	);
 	const ownerNames = $derived(new Map(config.config?.users.map((user) => [user.id, user.name])));
 	const boardId = $props.id();
@@ -68,9 +67,7 @@
 
 	const groups = $derived.by(() => {
 		if (groupBy === 'sprint') {
-			const sprintIssues = Array.from(issues.byId.values()).filter(
-				(li) => li.issue.fields.issueType === 'sprint'
-			);
+			const sprintIssues = orderedIssues.filter((li) => li.issue.fields.issueType === 'sprint');
 			const definedGroups = sprintIssues.map((s) => ({
 				id: `sprint-${s.issue.id}`,
 				title: s.issue.fields.title,
@@ -84,9 +81,7 @@
 			];
 		}
 		if (groupBy === 'epic') {
-			const epicIssues = Array.from(issues.byId.values()).filter(
-				(li) => li.issue.fields.issueType === 'epic'
-			);
+			const epicIssues = orderedIssues.filter((li) => li.issue.fields.issueType === 'epic');
 			const definedGroups = epicIssues.map((e) => ({
 				id: `epic-${e.issue.id}`,
 				title: e.issue.fields.title,

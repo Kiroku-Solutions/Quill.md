@@ -19,8 +19,6 @@ import { page, userEvent } from 'vitest/browser';
 
 import AppShell from '../../src/lib/components/AppShell.svelte';
 import LocalPage from '../../src/routes/local/+page.svelte';
-import KanbanView from '../../src/lib/components/KanbanView.svelte';
-import ListView from '../../src/lib/components/ListView.svelte';
 import type { StoreGraph } from '../../src/lib/state/context';
 import type { Config, Issue, LoadedIssue, Template } from '../../src/lib/types';
 
@@ -360,8 +358,8 @@ describe('Step 6 — keyboard-only walkthrough (NFR-4)', () => {
 		});
 		render(AppShell, { mode: 'local' });
 		render(LocalPage);
-		render(ListView);
 		adoptIntoMain();
+		await expect.poll(() => document.querySelector('[data-row-id="1"]')).not.toBeNull();
 
 		const firstRow = document.querySelector<HTMLElement>('[data-row-id="1"]');
 		expect(firstRow).not.toBeNull();
@@ -384,8 +382,8 @@ describe('Step 6 — keyboard-only walkthrough (NFR-4)', () => {
 		});
 		render(AppShell, { mode: 'local' });
 		render(LocalPage);
-		render(ListView);
 		adoptIntoMain();
+		await expect.poll(() => document.querySelector('[data-row-id="1"]')).not.toBeNull();
 
 		// Auto-focuses the first row on mount.
 		const first = document.querySelector<HTMLElement>('[data-row-id="1"]');
@@ -410,8 +408,8 @@ describe('Step 6 — keyboard-only walkthrough (NFR-4)', () => {
 		(activeStub as { view: { view: string } }).view.view = 'kanban';
 		render(AppShell, { mode: 'local' });
 		render(LocalPage);
-		render(KanbanView);
 		adoptIntoMain();
+		await expect.poll(() => document.querySelector('[data-card-id="1"]')).not.toBeNull();
 
 		const card1 = document.querySelector<HTMLElement>('[data-card-id="1"]');
 		expect(card1).not.toBeNull();

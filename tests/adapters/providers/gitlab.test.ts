@@ -2,8 +2,9 @@
  * Tests for the GitLab provider's HTTP plumbing. Mirrors the GitHub suite.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { GitLabProvider } from '$lib/adapters/providers/gitlab';
+import { RemoteAdapter } from '../../../quill-mcp-server/src/remote-adapter';
 
 function jsonResponse(body: unknown, status = 200): Response {
 	return new Response(JSON.stringify(body), {
@@ -14,7 +15,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe('GitLabProvider', () => {
 	const provider = new GitLabProvider();
-	let fetchSpy: ReturnType<typeof vi.spyOn>;
+	let fetchSpy: MockInstance<typeof fetch>;
 
 	beforeEach(() => {
 		fetchSpy = vi.spyOn(globalThis, 'fetch');
@@ -111,6 +112,71 @@ describe('GitLabProvider', () => {
 		expect(body.actions).toHaveLength(2);
 		expect(body.actions[0]?.file_path).toBe('.quill.md/issues/0001.md');
 		expect(body.actions[0]?.action).toBe('update');
+	});
+
+	it('moves a workspace file in one commit with its GitLab file revision', async () => {
+		const parentSha = 'a'.repeat(40);
+		const fileCommit = 'b'.repeat(40);
+		const previousPath = '.quill.md/issues/open/42.md';
+		const nextPath = '.quill.md/issues/closed/42.md';
+		const branch = { commit: { id: parentSha } };
+		fetchSpy
+			.mockResolvedValueOnce(jsonResponse(branch))
+			.mockResolvedValueOnce(jsonResponse([{ id: 'blob', path: previousPath, type: 'blob' }]))
+			.mockResolvedValueOnce(new Response('source'))
+			.mockResolvedValueOnce(jsonResponse({ username: 'bot', name: 'Bot', email: null }))
+			.mockResolvedValueOnce(new Response(null, { status: 404 }))
+			.mockResolvedValueOnce(
+				new Response(null, { headers: { 'X-Gitlab-Last-Commit-Id': fileCommit } })
+			)
+			.mockResolvedValueOnce(jsonResponse(branch))
+			.mockResolvedValueOnce(jsonResponse({ id: 'c'.repeat(40) }));
+
+		const adapter = await RemoteAdapter.open({
+			url: 'https://gitlab.com/acme/platform/widgets',
+			branch: 'quill-md',
+			pat: 'test-pat'
+		});
+		await adapter.transaction(async () => {
+			await adapter.moveFile(previousPath, nextPath);
+			expect(await adapter.readTextFile(nextPath)).toBe('source');
+		});
+
+		const writeCalls = fetchSpy.mock.calls.filter(([, options]) => options?.method === 'POST');
+		expect(writeCalls).toHaveLength(1);
+		expect(String(writeCalls[0]?.[0])).toContain('/projects/acme%2Fplatform%2Fwidgets/');
+		const body = JSON.parse(String(writeCalls[0]?.[1]?.body)) as unknown;
+		expect(body).toEqual({
+			branch: 'quill-md',
+			commit_message: 'Update Quill workspace through MCP',
+			author_email: 'noreply@quill.md',
+			author_name: 'Bot',
+			actions: [
+				{ action: 'create', file_path: nextPath, content: 'source', encoding: 'text' },
+				{ action: 'delete', file_path: previousPath, last_commit_id: fileCommit }
+			]
+		});
+	});
+
+	it('refuses to commit when the checked branch changed', async () => {
+		const parentSha = 'a'.repeat(40);
+		fetchSpy
+			.mockResolvedValueOnce(new Response(null, { status: 404 }))
+			.mockResolvedValueOnce(jsonResponse({ commit: { id: 'b'.repeat(40) } }));
+
+		await expect(
+			provider.commitBatch({
+				parsed: provider.parseUrl(new URL('https://gitlab.com/acme/widgets')),
+				branch: 'quill-md',
+				parentSha,
+				changes: [{ action: 'upsert', path: '.quill.md/config.json', content: '{}' }],
+				requireExistingBranch: true,
+				message: 'Initialize Quill workspace',
+				author: { name: 'Test', email: 'test@example.com' },
+				pat: 'test-pat'
+			})
+		).rejects.toMatchObject({ type: 'remote-conflict' });
+		expect(fetchSpy.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
 	});
 
 	it('createOrphanBranch forks from the default-branch SHA, not the target branch', async () => {

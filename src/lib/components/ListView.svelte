@@ -24,7 +24,7 @@
 	import Download from '@lucide/svelte/icons/download';
 	import { findIssueStatus, matchesIssueViewFilter } from '$lib/services/issue-view-filter';
 	import AssigneeAvatar from '$lib/ui/AssigneeAvatar.svelte';
-	import { buildBasicIdMap, formatBasicIssueId } from '$lib/ui/issue-id';
+	import { buildBasicIdMap, formatBasicIssueId, sortByBasicIssueId } from '$lib/ui/issue-id';
 
 	const { issues, filter, editor, config, ui } = getStores();
 	const basicIds = $derived(buildBasicIdMap(issues.byId.values()));
@@ -32,7 +32,7 @@
 	type SortKey = 'id' | 'title' | 'updated_date' | 'status';
 	type SortDir = 'asc' | 'desc';
 
-	let sortKey = $state<SortKey>('title');
+	let sortKey = $state<SortKey>('id');
 	let sortDir = $state<SortDir>('asc');
 
 	const sortedRows = $derived(
@@ -87,34 +87,26 @@
 			const sprintIssues = Array.from(issues.byId.values()).filter(
 				(li) => li.issue.fields.issueType === 'sprint'
 			);
-			const definedGroups = sprintIssues
-				.sort((a, b) =>
-					a.issue.fields.title.localeCompare(b.issue.fields.title, undefined, { numeric: true })
-				)
-				.map((s) => ({
-					id: `sprint-${s.issue.id}`,
-					title: s.issue.fields.title,
-					match: (issue: import('$lib/types').Issue) =>
-						issue.fields.relations.some((r) => r.id === s.issue.id) ||
-						s.issue.fields.relations.some((r) => r.id === issue.id)
-				}));
+			const definedGroups = sortByBasicIssueId(sprintIssues, basicIds).map((s) => ({
+				id: `sprint-${s.issue.id}`,
+				title: s.issue.fields.title,
+				match: (issue: import('$lib/types').Issue) =>
+					issue.fields.relations.some((r) => r.id === s.issue.id) ||
+					s.issue.fields.relations.some((r) => r.id === issue.id)
+			}));
 			return [...definedGroups, { id: 'unassigned', title: 'Sin Asignar', match: () => true }];
 		}
 		if (groupBy === 'epic') {
 			const epicIssues = Array.from(issues.byId.values()).filter(
 				(li) => li.issue.fields.issueType === 'epic'
 			);
-			const definedGroups = epicIssues
-				.sort((a, b) =>
-					a.issue.fields.title.localeCompare(b.issue.fields.title, undefined, { numeric: true })
-				)
-				.map((e) => ({
-					id: `epic-${e.issue.id}`,
-					title: e.issue.fields.title,
-					match: (issue: import('$lib/types').Issue) =>
-						issue.fields.relations.some((r) => r.id === e.issue.id) ||
-						e.issue.fields.relations.some((r) => r.id === issue.id)
-				}));
+			const definedGroups = sortByBasicIssueId(epicIssues, basicIds).map((e) => ({
+				id: `epic-${e.issue.id}`,
+				title: e.issue.fields.title,
+				match: (issue: import('$lib/types').Issue) =>
+					issue.fields.relations.some((r) => r.id === e.issue.id) ||
+					e.issue.fields.relations.some((r) => r.id === issue.id)
+			}));
 			return [...definedGroups, { id: 'unassigned', title: 'Sin Asignar', match: () => true }];
 		}
 		return [{ id: 'all', title: 'Todos los Problemas', match: () => true }];
@@ -230,7 +222,7 @@
 	async function focusRow(id: string, preventScroll = false): Promise<void> {
 		await tick();
 		const el = document.querySelector<HTMLElement>(`[data-row-id="${id}"]`);
-		el?.focus({ preventScroll });
+		if (!preventScroll || document.activeElement === document.body) el?.focus({ preventScroll });
 	}
 
 	onMount(() => {

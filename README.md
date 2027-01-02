@@ -51,21 +51,35 @@ pnpm preview
 
 ## AI Integration (MCP Server)
 
-quill.md comes with a standalone Model Context Protocol (MCP) server that allows AI assistants (like Claude Desktop, Cursor, or custom agents) to read, create, and manage your agile workspace directly.
+Quill's MCP server lets assistants manage issues, sprints, dependencies, Wiki pages, and ADRs. It uses the same issue and document formats as the web app.
 
-Because the issues are stored as markdown files in the `.quill.md/` folder, your AI can keep your project documentation, epics, and tasks continuously updated without needing a web interface.
+### Build and verify
 
-### Building the MCP Server
+Install the web app and MCP dependencies from the repository root. Use a Node version supported by Vite 8 (22.12+ on Node 22, or 24+).
 
 ```sh
-cd quill-mcp-server
-npm install
-npm run build
+pnpm install
+pnpm --dir quill-mcp-server install
+pnpm --dir quill-mcp-server build
+pnpm --dir quill-mcp-server test
 ```
 
-### Usage in Other Projects
+### Bind a workspace
 
-You can use the quill MCP server to manage agile workflows in **any** repository. Simply provide the absolute path to your target project's root directory when starting the server. If the target project doesn't have a `.quill.md/` folder, the AI can initialize it using the `quill_init_preset` tool.
+Start the server with the absolute path to a local repository. Each process has one authorized workspace. The optional `projectDir` tool argument must resolve to that same root. Local exclusive creation and moves require a filesystem with hard-link support.
+
+For a GitHub or GitLab workspace, start the same server without the local path argument and provide these environment variables through the MCP host:
+
+| Variable                 | Purpose                                                         |
+| ------------------------ | --------------------------------------------------------------- |
+| `QUILL_REMOTE_URL`       | HTTPS repository URL on GitHub.com or GitLab.com                |
+| `QUILL_REMOTE_PAT`       | Provider token scoped to the repository and required operations |
+| `QUILL_REMOTE_BRANCH`    | Existing Quill edit branch. Defaults to `quill-md`              |
+| `QUILL_REMOTE_READ_ONLY` | Set to `1` to disable writes                                    |
+
+Remote changes from a tool call are grouped into one commit on that branch.
+
+Start with `quill_get_project` to discover templates, statuses, users, and labels. For an empty workspace, choose a preset with `quill_list_presets` and initialize it with `quill_init_preset`. Use `quill_list_issues` for paginated results and `quill_read_issue` to obtain the revision required for an update or trash operation. Use `quill_get_issue_graph` for blockers and dependents. Use `quill_list_documents` and `quill_read_document` to browse Wiki and ADR entries.
 
 ### Claude Desktop Configuration
 
@@ -92,7 +106,7 @@ In Cursor's MCP settings, add a new server:
 
 ### Agent Skills
 
-For the best results with agentic workflows, provide your AI agent with the instructions found in `.agents/skills/quill-skill/SKILL.md`. This skill enforces strict Agile rules (like BDD Acceptance Criteria, Fibonacci estimations, and UUID string relations) to ensure the AI generates high-quality, actionable tickets.
+For the best results with agentic workflows, provide your AI agent with the instructions found in `.agents/skills/quill-skill/SKILL.md`. The skill shows how to discover project rules and carry out planning workflows with the MCP tools.
 
 ## Community
 

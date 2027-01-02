@@ -543,8 +543,8 @@ describe('Step 6 — accessibility audit (NFR-4)', () => {
 		render(LocalPage);
 		adoptIntoMain();
 
+		await expect.poll(() => document.querySelector('g[role="button"]')).not.toBeNull();
 		const buttons = document.querySelectorAll<SVGGElement>('g[role="button"]');
-		expect(buttons.length).toBeGreaterThan(0);
 		for (const btn of buttons) {
 			const descId = btn.getAttribute('aria-describedby');
 			expect(descId, `bar missing aria-describedby: ${btn.outerHTML.slice(0, 120)}`).not.toBeNull();

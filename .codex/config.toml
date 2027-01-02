@@ -1,0 +1,4 @@
+[mcp_servers.quill]
+command = 'C:/Program Files/nodejs/node.exe'
+args = ['T:/Kiroku/Quill.md/Quill.md/quill-mcp-server/dist/index.js', 'T:/Kiroku/Quill.md/Quill.md']
+cwd = 'T:/Kiroku/Quill.md/Quill.md'

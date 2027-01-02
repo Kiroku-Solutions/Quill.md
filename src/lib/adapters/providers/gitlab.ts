@@ -22,7 +22,12 @@
 
 import { brandPat } from './_pat.ts';
 import { fetchJson } from './_http.ts';
-import { RemoteBranchMissingError, RemoteCommitRejectedError } from '../errors.ts';
+import {
+	RemoteBranchMissingError,
+	RemoteCommitRejectedError,
+	RemoteConflictError,
+	RemoteFetchError
+} from '../errors.ts';
 import type {
 	AuthorIdentity,
 	AuthenticatedUser,
@@ -87,12 +92,12 @@ export class GitLabProvider implements RepoProvider {
 	}
 
 	parseUrl(url: URL): ParsedRepo {
-		const parts = url.pathname.split('/').filter(Boolean);
+		const parts = url.pathname.split('/-/')[0].split('/').filter(Boolean);
 		if (parts.length < 2) {
 			throw new RemoteCommitRejectedError(`Invalid GitLab URL: ${url.href}`);
 		}
-		const owner = parts[0];
-		let repo = parts[1];
+		const owner = parts.slice(0, -1).join('/');
+		let repo = parts[parts.length - 1];
 		if (repo.endsWith('.git')) repo = repo.slice(0, -4);
 		const baseUrl = `${url.protocol}//${url.host}/api/v4`;
 		return {
@@ -141,7 +146,7 @@ export class GitLabProvider implements RepoProvider {
 	async getBranch(parsed: ParsedRepo, branch: string, pat: string): Promise<BranchTip | null> {
 		try {
 			const data = await fetchJson<GitLabBranch>(
-				this.projectUrl(parsed, 'repository', 'branches', branch),
+				this.projectUrl(parsed, 'repository', 'branches', encodeURIComponent(branch)),
 				this.auth(pat)
 			);
 			// GitLab's branch object doesn't expose a tree SHA directly. Return the commit ID as `sha`
@@ -216,10 +221,16 @@ export class GitLabProvider implements RepoProvider {
 		const entries: GitLabTreeEntry[] = [];
 		let page = 1;
 		while (true) {
-			const pageEntries = await fetchJson<readonly GitLabTreeEntry[]>(
-				`${this.projectUrl(parsed, 'repository', 'tree')}?path=${encodeURIComponent(SUBTREE)}&recursive=true&per_page=${TREE_PAGE_SIZE}&page=${page}&ref=${branch.sha}`,
-				this.auth(pat)
-			);
+			let pageEntries: readonly GitLabTreeEntry[];
+			try {
+				pageEntries = await fetchJson<readonly GitLabTreeEntry[]>(
+					`${this.projectUrl(parsed, 'repository', 'tree')}?path=${encodeURIComponent(SUBTREE)}&recursive=true&per_page=${TREE_PAGE_SIZE}&page=${page}&ref=${branch.sha}`,
+					this.auth(pat)
+				);
+			} catch (error) {
+				if (page === 1 && error instanceof RemoteFetchError && error.status === 404) return [];
+				throw error;
+			}
 			entries.push(...pageEntries);
 			if (pageEntries.length < TREE_PAGE_SIZE) break;
 			page += 1;
@@ -239,12 +250,13 @@ export class GitLabProvider implements RepoProvider {
 		ref: string,
 		pat: string
 	): Promise<string> {
-		const encoded = encodeURIComponent(path).replace(/%2F/g, '/');
+		const encoded = encodeURIComponent(path);
 		const url = `${this.projectUrl(parsed, 'repository', 'files', encoded)}/raw?ref=${ref}`;
 		const res = await globalThis.fetch(url, {
-			headers: { 'PRIVATE-TOKEN': brandPat(pat), Accept: 'text/plain' }
+			headers: { 'PRIVATE-TOKEN': brandPat(pat), Accept: 'text/plain' },
+			redirect: 'error'
 		});
-		if (!res.ok) return '';
+		if (!res.ok) throw new RemoteFetchError(`Could not read ${path}`, { status: res.status });
 		return res.text();
 	}
 
@@ -283,8 +295,13 @@ export class GitLabProvider implements RepoProvider {
 		}
 		const out: RemoteFile[] = [];
 		for (const path of touched) {
-			const content = await this.fetchBlob(parsed, path, branch.sha, pat);
-			out.push({ path, content, sha: '' });
+			try {
+				const content = await this.fetchBlob(parsed, path, branch.sha, pat);
+				out.push({ path, content, sha: '' });
+			} catch (error) {
+				if (!(error instanceof RemoteFetchError && error.status === 404)) throw error;
+				out.push({ path, content: '', sha: '' });
+			}
 		}
 		return out;
 	}
@@ -331,7 +348,17 @@ export class GitLabProvider implements RepoProvider {
 	}
 
 	async commitBatch(input: CommitBatchInput): Promise<CommitBatchResult> {
-		const actions: GitLabCommitAction[] = input.changes.map((c) => actionFor(c));
+		const actions: GitLabCommitAction[] = [];
+		if (input.requireExistingBranch) {
+			for (const change of input.changes) actions.push(await this.checkedAction(input, change));
+			const current = await this.getBranch(input.parsed, input.branch, input.pat);
+			if (!current) throw new RemoteBranchMissingError(input.branch);
+			if (current.sha !== input.parentSha)
+				throw new RemoteConflictError(input.branch, input.parentSha);
+		} else {
+			actions.push(...input.changes.map(actionFor));
+		}
+
 		const result = await fetchJson<{ id: string; stats?: unknown }>(
 			this.projectUrl(input.parsed, 'repository', 'commits'),
 			this.auth(input.pat),
@@ -340,7 +367,8 @@ export class GitLabProvider implements RepoProvider {
 				body: {
 					branch: input.branch,
 					commit_message: input.message,
-					start_sha: input.parentSha,
+					// An explicit start SHA allows the API to create a missing branch.
+					...(!input.requireExistingBranch && { start_sha: input.parentSha }),
 					author_email: input.author.email,
 					author_name: input.author.name,
 					actions
@@ -352,6 +380,36 @@ export class GitLabProvider implements RepoProvider {
 			if (c.action === 'upsert') perFileShas[c.path] = '';
 		}
 		return { commitSha: result.id, perFileShas };
+	}
+
+	private async checkedAction(
+		input: CommitBatchInput,
+		change: RemoteFileChange
+	): Promise<GitLabCommitAction> {
+		const url = new URL(
+			this.projectUrl(input.parsed, 'repository', 'files', encodeURIComponent(change.path))
+		);
+		url.searchParams.set('ref', input.parentSha);
+		const response = await globalThis.fetch(url, {
+			method: 'HEAD',
+			headers: { 'PRIVATE-TOKEN': brandPat(input.pat) },
+			redirect: 'error'
+		});
+		if (response.status === 404 && change.action === 'upsert') {
+			return {
+				action: 'create',
+				file_path: change.path,
+				content: change.content,
+				encoding: 'text'
+			};
+		}
+		const lastCommit = response.headers.get('X-Gitlab-Last-Commit-Id');
+		if (!response.ok || !lastCommit) {
+			throw new RemoteFetchError(`Could not read the last file revision for ${change.path}`, {
+				status: response.status
+			});
+		}
+		return { ...actionFor(change), last_commit_id: lastCommit };
 	}
 }
 

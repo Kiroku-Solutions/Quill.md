@@ -13,7 +13,7 @@
 	import { t } from '$lib/ui/strings';
 	import { i18n } from '$lib/ui/i18n/store.svelte';
 	import { fallbackColor } from '$lib/ui/colors';
-	import { buildBasicIdMap, formatBasicIssueId } from '$lib/ui/issue-id';
+	import { buildBasicIdMap, formatBasicIssueId, sortByBasicIssueId } from '$lib/ui/issue-id';
 	import { findIssueStatus, matchesIssueViewFilter } from '$lib/services/issue-view-filter';
 	import type { LoadedIssue, Issue } from '$lib/types';
 
@@ -38,7 +38,7 @@
 	const statuses = $derived(config.config?.statuses);
 
 	const data = $derived.by(() => {
-		const all = Array.from(issues.byId.values());
+		const all = sortByBasicIssueId(issues.byId.values(), basicIds);
 		const mode = filter.filter.groupBy;
 		const parents =
 			mode === 'sprint' || mode === 'epic'
@@ -85,8 +85,6 @@
 			if (!groups.has(group)) groups.set(group, []);
 			groups.get(group)!.push({ issue, start, end });
 		}
-		for (const items of groups.values())
-			items.sort((a, b) => a.issue.id.localeCompare(b.issue.id, undefined, { numeric: true }));
 		return { groups, undated, first, last: Math.max(first + 1, last) };
 	});
 

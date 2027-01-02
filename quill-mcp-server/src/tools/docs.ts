@@ -1,118 +1,114 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { existsSync } from 'node:fs';
-import yaml from 'js-yaml';
-import crypto from 'node:crypto';
+import { parseDocumentFile, serializeDocument } from '../../../src/lib/services/document-saver.ts';
+import { WorkspaceError, revisionOf, type WorkspaceContext } from '../workspace.ts';
+import { isMissing } from './init.ts';
 
-function resolveProjectDir(projectDir?: string): string {
-	if (projectDir) return projectDir;
-	const argDir = process.argv[2];
-	if (argDir && existsSync(path.join(argDir, '.quill.md'))) return argDir;
-	return process.cwd();
-}
+export type DocumentKind = 'wiki' | 'adr';
 
-const DUMP_OPTIONS = {
-	lineWidth: -1,
-	noRefs: true,
-	sortKeys: false,
-	quotingType: '"' as const,
-	forceQuotes: false
-};
-
-function serializeDocument(
-	id: string,
-	immutable: boolean,
-	content: string,
-	extraData: Record<string, unknown> = {}
-): string {
-	const data: Record<string, unknown> = {
-		id,
-		immutable,
-		...extraData
-	};
-
-	// 1. Serialize canonical form (without hash)
-	const canonicalYaml = yaml.dump(data, DUMP_OPTIONS);
-	const canonicalText = `---\n${canonicalYaml}---\n\n${content}`;
-
-	// 2. Compute hash
-	const hash = crypto.createHash('sha256').update(canonicalText, 'utf8').digest('hex');
-
-	// 3. Inject hash
-	data['integrity_hash'] = `sha256:${hash}`;
-
-	const finalYaml = yaml
-		.dump(data, DUMP_OPTIONS)
-		.replace(/^integrity_hash: (.*)$/m, 'integrity_hash: "$1"');
-	return `---\n${finalYaml}---\n\n${content}`;
-}
-
-export async function createWikiPage(title: string, content: string, projectDir?: string) {
-	const dir = resolveProjectDir(projectDir);
-	const targetDir = path.join(dir, '.quill.md', 'wiki');
-	try {
-		await fs.mkdir(targetDir, { recursive: true });
-		const id = crypto.randomUUID();
-		const filename = `${title.trim().replace(new RegExp('[^a-zA-Z0-9_/-]', 'g'), '_')}.md`;
-
-		const fullPath = path.join(targetDir, filename);
-		await fs.mkdir(path.dirname(fullPath), { recursive: true });
-
-		const serialized = serializeDocument(id, false, content);
-		await fs.writeFile(fullPath, serialized);
-
-		return {
-			content: [
-				{
-					type: 'text' as const,
-					text: `Successfully created Wiki page ${id}: ${filename}\n\n${serialized}`
-				}
-			]
-		};
-	} catch (error: unknown) {
-		const msg = error instanceof Error ? error.message : String(error);
-		return {
-			content: [{ type: 'text' as const, text: `Error creating Wiki page: ${msg}` }],
-			isError: true
-		};
+function checkPath(path: string): string {
+	if (
+		!path.endsWith('.md') ||
+		path.split('/').some((segment) => !segment || segment === '.' || segment === '..') ||
+		/[\\:]/.test(path)
+	) {
+		throw new WorkspaceError(
+			'INVALID_INPUT',
+			'Use a relative Markdown path inside the document collection.'
+		);
 	}
+	return path;
 }
 
-export async function createAdr(
-	title: string,
-	status: string,
-	context: string,
-	decision: string,
-	consequences: string,
-	projectDir?: string
+export async function listDocuments(
+	workspace: WorkspaceContext,
+	kind: DocumentKind,
+	offset: number,
+	limit: number
 ) {
-	const dir = resolveProjectDir(projectDir);
-	const targetDir = path.join(dir, '.quill.md', 'adr');
+	const directory = `.quill.md/${kind}`;
+	let paths: string[];
 	try {
-		await fs.mkdir(targetDir, { recursive: true });
-		const id = crypto.randomUUID();
-		const filename = `${title.trim().replace(new RegExp('[^a-zA-Z0-9_/-]', 'g'), '_')}.md`;
-
-		const fullPath = path.join(targetDir, filename);
-		await fs.mkdir(path.dirname(fullPath), { recursive: true });
-
-		const contentString = `# ${title}\n\n## Status\n${status}\n\n## Context\n${context}\n\n## Decision\n${decision}\n\n## Consequences\n${consequences}`;
-		const serialized = serializeDocument(id, false, contentString);
-		await fs.writeFile(fullPath, serialized);
-
-		return {
-			content: [
-				{
-					type: 'text' as const,
-					text: `Successfully created ADR ${id}: ${filename}\n\n${serialized}`
-				}
-			]
-		};
-	} catch (error: unknown) {
-		const msg = error instanceof Error ? error.message : String(error);
-		return {
-			content: [{ type: 'text' as const, text: `Error creating ADR: ${msg}` }],
-			isError: true
-		};
+		const entries = await workspace.adapter.listDirectory(directory, { recursive: true });
+		paths = entries
+			.filter((entry) => entry.kind === 'file' && entry.name.endsWith('.md'))
+			.map((entry) => entry.path ?? entry.name)
+			.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+	} catch (error) {
+		if (isMissing(error)) return { kind, paths: [], total: 0, nextOffset: null };
+		throw error;
 	}
+	return {
+		kind,
+		paths: paths.slice(offset, offset + limit),
+		total: paths.length,
+		nextOffset: offset + limit < paths.length ? offset + limit : null
+	};
+}
+
+export async function readDocument(workspace: WorkspaceContext, kind: DocumentKind, path: string) {
+	const text = await workspace.adapter.readTextFile(`.quill.md/${kind}/${checkPath(path)}`);
+	const parsed = await parseDocumentFile(text);
+	return {
+		kind,
+		path,
+		id: typeof parsed.data.id === 'string' && parsed.data.id ? parsed.id : null,
+		content: parsed.content,
+		immutable: parsed.immutable,
+		integrityWarning: parsed.integrityWarning,
+		revision: await revisionOf(text)
+	};
+}
+
+export async function createDocument(
+	workspace: WorkspaceContext,
+	kind: DocumentKind,
+	title: string,
+	content: string
+) {
+	const segments = title.trim().split('/');
+	// Preserve the existing naming convention for nested titles.
+	if (segments.some((segment) => !segment || segment === '.' || segment === '..')) {
+		throw new WorkspaceError(
+			'INVALID_INPUT',
+			'Provide a title with non-empty relative path segments.'
+		);
+	}
+	const path = checkPath(
+		`${segments.map((segment) => segment.replace(/[^\p{L}\p{N}_-]/gu, '_')).join('/')}.md`
+	);
+	const id = crypto.randomUUID();
+	const text = await serializeDocument(id, false, content);
+	await workspace.createTextFile(`.quill.md/${kind}/${path}`, text);
+	return { kind, id, path, revision: await revisionOf(text) };
+}
+
+export async function updateDocument(
+	workspace: WorkspaceContext,
+	kind: DocumentKind,
+	path: string,
+	expectedRevision: string,
+	content: string
+) {
+	const filepath = `.quill.md/${kind}/${checkPath(path)}`;
+	const text = await workspace.adapter.readTextFile(filepath);
+	const parsed = await parseDocumentFile(text);
+	if (parsed.immutable) {
+		throw new WorkspaceError('IMMUTABLE', 'The document is immutable and cannot be edited.', {
+			path
+		});
+	}
+	const data = { ...parsed.data };
+	delete data.id;
+	delete data.immutable;
+	delete data.integrity_hash;
+	const id = parsed.id || crypto.randomUUID();
+	const serialized = await serializeDocument(id, false, content, data);
+	if ((await revisionOf(await workspace.adapter.readTextFile(filepath))) !== expectedRevision) {
+		throw new WorkspaceError(
+			'REVISION_CONFLICT',
+			'The document revision changed. Read it again before updating.',
+			{ path }
+		);
+	}
+	await workspace.adapter.writeTextFile(filepath, serialized);
+	return { kind, path, id, revision: await revisionOf(serialized) };
 }

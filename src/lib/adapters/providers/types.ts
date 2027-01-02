@@ -95,6 +95,8 @@ export interface CommitBatchInput {
 	readonly branch: string;
 	readonly parentSha: string;
 	readonly changes: readonly RemoteFileChange[];
+	/** Keep the branch in place and check the touched files against the base revision. */
+	readonly requireExistingBranch?: boolean;
 	readonly message: string;
 	readonly author: AuthorIdentity;
 	readonly pat: string;

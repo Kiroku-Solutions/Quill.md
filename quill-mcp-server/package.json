@@ -1,13 +1,14 @@
 {
 	"name": "quill-mcp-server",
 	"version": "1.0.0",
-	"description": "MCP Server for interacting with local Quill.md repositories",
+	"description": "MCP Server for interacting with local and remote Quill.md repositories",
 	"type": "module",
 	"bin": {
 		"quill-mcp-server": "./dist/index.js"
 	},
 	"scripts": {
-		"build": "tsc",
+		"build": "tsc && node build.mjs",
+		"test": "pnpm build && node --test test.js",
 		"start": "node dist/index.js"
 	},
 	"dependencies": {

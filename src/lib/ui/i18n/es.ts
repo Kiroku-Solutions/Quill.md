@@ -103,6 +103,8 @@ export const es: Translations = {
 		manageSubtitle: 'Gestiona roles, revisa la actividad de cada programador y rota el token.'
 	},
 	common: {
+		viewLoadError: 'No se pudo cargar la vista.',
+		retryView: 'Reintentar',
 		increaseZoom: 'Acercar',
 		decreaseZoom: 'Alejar',
 		remoteBranchMissing: (params: Params) =>

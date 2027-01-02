@@ -61,6 +61,7 @@ const ADR_DIR = `${SUBTREE}/adr`;
 const WIKI_DIR = `${SUBTREE}/wiki`;
 const TODOS_DIR = `${SUBTREE}/todos`;
 const ENVS_DIR = `${SUBTREE}/envs`;
+const TRASH_DIR = `${SUBTREE}/.trash`;
 const CONFIG_PATH = `${SUBTREE}/config.json`;
 
 /**
@@ -190,6 +191,7 @@ const FETCH_ALL_QUERY = /* GraphQL */ `
 		$wikiExpr: String!
 		$todosExpr: String!
 		$envsExpr: String!
+		$trashExpr: String!
 	) {
 		repository(owner: $owner, name: $name) {
 			config: object(expression: $configExpr) {
@@ -212,6 +214,9 @@ const FETCH_ALL_QUERY = /* GraphQL */ `
 			}
 			envs: object(expression: $envsExpr) {
 				...EnvsTree
+			}
+			trash: object(expression: $trashExpr) {
+				...TreeLevel1
 			}
 		}
 	}
@@ -251,6 +256,7 @@ interface QuillMdFetchAllResponse {
 		readonly wiki: QuillMdSubtree | null;
 		readonly todos: QuillMdSubtree | null;
 		readonly envs?: QuillMdSubtree | null;
+		readonly trash?: QuillMdSubtree | null;
 	} | null;
 }
 
@@ -404,7 +410,8 @@ export class GitHubProvider implements RepoProvider {
 				adrExpr: expr('adr'),
 				wikiExpr: expr('wiki'),
 				todosExpr: expr('todos'),
-				envsExpr: expr('envs')
+				envsExpr: expr('envs'),
+				trashExpr: expr('.trash')
 			});
 		} catch (err) {
 			throw mapGraphQLError(err, endpointUrl);
@@ -431,6 +438,7 @@ export class GitHubProvider implements RepoProvider {
 		await this.processTree(parsed, branch.sha, pat, WIKI_DIR, repo.wiki, out);
 		await this.processTree(parsed, branch.sha, pat, TODOS_DIR, repo.todos, out);
 		await this.processTree(parsed, branch.sha, pat, ENVS_DIR, repo.envs, out);
+		await this.processTree(parsed, branch.sha, pat, TRASH_DIR, repo.trash, out);
 
 		return out;
 	}
@@ -536,7 +544,8 @@ export class GitHubProvider implements RepoProvider {
 				entry.path.startsWith(`${ADR_DIR}/`) ||
 				entry.path.startsWith(`${WIKI_DIR}/`) ||
 				entry.path.startsWith(`${TODOS_DIR}/`) ||
-				entry.path.startsWith(`${ENVS_DIR}/`)
+				entry.path.startsWith(`${ENVS_DIR}/`) ||
+				entry.path.startsWith(`${TRASH_DIR}/`)
 			);
 		});
 

@@ -102,6 +102,8 @@ export const en = {
 		manageSubtitle: 'Manage roles, inspect programmer activity, and rotate the project token.'
 	},
 	common: {
+		viewLoadError: 'Could not load this view.',
+		retryView: 'Retry',
 		increaseZoom: 'Zoom in',
 		decreaseZoom: 'Zoom out',
 		remoteBranchMissing: (params: Params) =>
