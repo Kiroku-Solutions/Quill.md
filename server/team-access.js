@@ -229,6 +229,16 @@ export function teamAccess(db, now = Date.now) {
 				}
 			: null;
 	}
+	function renewSession(project, key) {
+		const time = now();
+		const row = db
+			.prepare(
+				"UPDATE team_keys SET expires=? WHERE kind='session' AND hash=? AND project=? AND expires>? RETURNING expires"
+			)
+			.get(time + sessionMaxAge * 1000, digest(key), project, time);
+		if (!row) throw new TeamError(403);
+		return row.expires;
+	}
 	function issueEmailLink(kind, project, email) {
 		const recent = db
 			.prepare('SELECT 1 FROM team_keys WHERE project=? AND email=? AND kind=? AND expires>?')
@@ -327,6 +337,7 @@ export function teamAccess(db, now = Date.now) {
 		loginEmailLink,
 		redeemEmailLink,
 		member,
+		renewSession,
 		change: db.transaction(change),
 		members: (project) =>
 			db

@@ -211,11 +211,18 @@ export function teamHandler({
 						if (!member) throw new TeamError(403);
 						return member;
 					};
+					const renew = () => {
+						const expires = access.renewSession(project, key);
+						cookie(project, key, sessionMaxAge);
+						return expires;
+					};
 					actor = current();
 					if (action === 'logout') {
 						access.logout(key);
 						cookie(project, '', 0);
 						onChange();
+					} else if (action === 'session') {
+						result = { sessionExpiresAt: renew() };
 					} else if (action === 'link-device') {
 						result = { key: access.linkDevice(project, actor.email), expiresInSeconds: 600 };
 					} else if (action === 'snapshot' || action === 'commit') {
@@ -269,7 +276,11 @@ export function teamHandler({
 							result = {
 								...result,
 								files: result.files.filter((file) => sharedPath(file.path, member.issueRoot)),
-								member: { ...member, emailLoginAvailable: Boolean(sendEmail) }
+								member: {
+									...member,
+									sessionExpiresAt: renew(),
+									emailLoginAvailable: Boolean(sendEmail)
+								}
 							};
 						} else commit = result.commitSha;
 					} else {
@@ -311,7 +322,7 @@ export function teamHandler({
 					}
 				}
 			}
-			if (actor && action !== 'members' && action !== 'audit')
+			if (actor && action !== 'members' && action !== 'audit' && action !== 'session')
 				access.audit(project, actor.email, target ? action + ' ' + target : action, 200, commit);
 			res.writeHead(200, {
 				...cors,
